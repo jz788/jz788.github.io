@@ -6,6 +6,7 @@
   var PRIV = [['PUBLIC_TO_EVERYONE', 'Todos'], ['MUTUAL_FOLLOW_FRIENDS', 'Amigos'], ['FOLLOWER_OF_CREATOR', 'Seguidores'], ['SELF_ONLY', 'Só eu']];
   var S = load();
   var engineOnline = false;
+  var lastErr = '';
   var view = document.getElementById('view');
   var layer = document.getElementById('layer');
 
@@ -131,7 +132,7 @@
       '</div><p class="note">As métricas chegam pelo motor, que lê cada post publicado nas redes.</p>';
   }
   function renderConnections() {
-    view.innerHTML = header('Conexões', socials().length + (socials().length === 1 ? ' conta conectada' : ' contas conectadas') + ' · sem limite de contas', '<span></span>') +
+    view.innerHTML = (lastErr ? '<div class="warnbox" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><span><b>Erro na última conexão:</b> ' + esc(lastErr) + '</span><button class="btn" data-act="clearerr">Fechar</button></div>' : '') + header('Conexões', socials().length + (socials().length === 1 ? ' conta conectada' : ' contas conectadas') + ' · sem limite de contas', '<span></span>') +
       '<div class="nets">' + Object.keys(NETS).map(function (k) { return '<button data-connect="' + k + '"><span class="av"><span class="net ' + NETS[k].c + '" style="position:static;width:24px;height:24px;font-size:10px;border:0">' + NETS[k].s + '</span></span><span><b>+ ' + NETS[k].n + '</b><br><span class="small mut">' + { tiktok: 'Login oficial do TikTok', instagram: 'Conta profissional, via Instagram', youtube: 'Login do Google do canal' }[k] + '</span></span></button>'; }).join('') + '</div>' +
       (socials().length ? '<div class="cards">' + socials().map(function (a) { return '<div class="box acc rise"><div style="display:flex;gap:12px;align-items:center">' + avatar(a, true) + '<div><b>' + esc(a.handle) + '</b><div class="small mut">' + NETS[a.net].n + (a.name ? ' · ' + esc(a.name) : '') + '</div></div></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="pill ok">Conectada</span><button class="btn" data-disc="' + a.id + '">Desconectar</button></div></div>'; }).join('') + '</div>'
         : '<div class="box">' + emptyBox('Nenhuma conta conectada. Escolha uma rede acima.') + '</div>');
@@ -236,6 +237,7 @@
     if (d.pt) { postTab = d.pt; return renderPosts(); }
     if (d.pv) { postView = d.pv; return renderPosts(); }
     if (d.act === 'csv') { var rows = [['data', 'status', 'contas', 'legenda', 'link']].concat(S.posts.map(function (p) { return [p.when || p.created, p.status, p.accounts.map(function (id) { var a = acc(id); return a ? a.handle : id; }).join(' '), (p.caption || '').replace(/\n/g, ' '), p.link || '']; })); var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n'); var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'jzhub-publicacoes.csv'; a.click(); return; }
+    if (d.act === 'clearerr') { lastErr = ''; return route(); }
     if (d.act === 'genkeys') {
       var ak = b64(rnd(24)).replace(/[+/=]/g, function (c) { return { '+': 'x', '/': 'y', '=': '' }[c]; });
       var ek = b64(rnd(32));
@@ -271,7 +273,7 @@
   (function () {
     var q = new URLSearchParams(location.search);
     if (q.get('ok')) setTimeout(function () { toast('Conta conectada: ' + q.get('ok')); }, 3200);
-    if (q.get('erro')) setTimeout(function () { toast('Erro: ' + q.get('erro')); }, 3200);
+    if (q.get('erro')) { lastErr = q.get('erro'); setTimeout(function () { toast('Erro ao conectar. Veja o motivo em Conexões.'); }, 3200); }
     if (q.get('ok') || q.get('erro')) history.replaceState(null, '', location.pathname + location.hash);
   })();
   route();
