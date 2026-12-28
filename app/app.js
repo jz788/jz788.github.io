@@ -164,8 +164,8 @@
   }
   function renderConnections() {
     view.innerHTML = (lastErr ? '<div class="warnbox" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><span><b>Erro na última conexão:</b> ' + esc(lastErr) + '</span><button class="btn" data-act="clearerr">Fechar</button></div>' : '') + header('Conexões', socials().length + (socials().length === 1 ? ' conta conectada' : ' contas conectadas') + ' · sem limite de contas', '<span></span>') +
-      '<div class="nets">' + Object.keys(NETS).map(function (k) { return '<button data-connect="' + k + '"><span class="av"><span class="net ' + NETS[k].c + '" style="position:static;width:24px;height:24px;font-size:10px;border:0">' + NETS[k].s + '</span></span><span><b>+ ' + NETS[k].n + '</b><br><span class="small mut">' + { tiktok: 'Login oficial do TikTok', instagram: 'Conta profissional, via Instagram', youtube: 'Login do Google do canal' }[k] + '</span></span></button>'; }).join('') + '</div>' +
-      (engineOnline ? '<div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px' + (igPend ? ';border-color:var(--red)' : '') + '"><b>' + (igPend ? 'Acesso da Meta liberado. Agora informe as contas do Instagram' : 'Adicionar contas do Instagram pelo ID') + '</b><span class="note" style="margin:0">Cole o ID de cada conta do Instagram, um por linha. Use depois de fazer o login em + Instagram.</span><textarea id="igids" rows="3" style="background:#0b0b0b;border:1px solid var(--line2);border-radius:8px;padding:9px 10px;color:var(--txt);resize:vertical" placeholder="17841400000000000"></textarea><button class="btn pri" data-act="igadd" style="align-self:flex-start">Adicionar contas</button></div>' : '') +
+      '<div class="nets">' + Object.keys(NETS).map(function (k) { return '<button data-connect="' + k + '"><span class="av"><span class="net ' + NETS[k].c + '" style="position:static;width:24px;height:24px;font-size:10px;border:0">' + NETS[k].s + '</span></span><span><b>+ ' + NETS[k].n + '</b><br><span class="small mut">' + { tiktok: 'Login oficial do TikTok', instagram: 'Entrar com o Instagram', youtube: 'Login do Google do canal' }[k] + '</span></span></button>'; }).join('') + '</div>' +
+      (engineOnline && igPend ? '<div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px' + (igPend ? ';border-color:var(--red)' : '') + '"><b>' + (igPend ? 'Acesso da Meta liberado. Agora informe as contas do Instagram' : 'Adicionar contas do Instagram pelo ID') + '</b><span class="note" style="margin:0">Cole o ID de cada conta do Instagram, um por linha. Use depois de fazer o login em + Instagram.</span><textarea id="igids" rows="3" style="background:#0b0b0b;border:1px solid var(--line2);border-radius:8px;padding:9px 10px;color:var(--txt);resize:vertical" placeholder="17841400000000000"></textarea><button class="btn pri" data-act="igadd" style="align-self:flex-start">Adicionar contas</button></div>' : '') +
       (socials().length ? '<div class="cards">' + socials().map(function (a) { return '<div class="box acc rise"><div style="display:flex;gap:12px;align-items:center">' + avatar(a, true) + '<div><b>' + esc(a.handle) + '</b><div class="small mut">' + NETS[a.net].n + (a.name ? ' · ' + esc(a.name) : '') + '</div></div></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="pill ok">Conectada</span><button class="btn" data-disc="' + a.id + '">Desconectar</button></div></div>'; }).join('') + '</div>'
         : '<div class="box">' + emptyBox('Nenhuma conta conectada. Escolha uma rede acima.') + '</div>');
   }
@@ -184,7 +184,15 @@
   function b64(u) { return btoa(String.fromCharCode.apply(null, u)); }
 
   /* ---------- conectar conta ---------- */
-  function connect(net) {
+  function connect(net, sure) {
+    if (net === 'instagram' && !sure && S.api && engineOnline) {
+      modal('<div class="igc"><div class="igc-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#fff"/></svg></div><b style="font-size:17px">Conectar Instagram</b>' +
+        '<p class="mut" style="margin:0">Vincule sua conta do Instagram para publicar direto pelo JZ Hub.</p>' +
+        '<div class="igc-req">✓ Requer um perfil do Instagram comercial ou de criador de conteúdo</div>' +
+        '<div class="igc-req">Na próxima tela, toque em <b>Continuar com o Instagram</b> e escolha as contas.</div></div>' +
+        '<div class="mf"><button class="btn" data-close>Voltar</button><button class="btn pri" data-igok>Conectar Instagram</button></div>', 420);
+      return;
+    }
     if (S.api && engineOnline) { toast('Abrindo o login oficial...'); api('/auth/' + net + '/start', { method: 'POST' }).then(function (r) { location.href = r.url; }).catch(function (e) { toast('Erro: ' + e.message); }); return; }
     var nm = net === 'drive' ? 'Google Drive' : NETS[net].n;
     modal('<div class="mh"><b>Conectar ' + nm + '</b><button class="btn" data-close>Fechar</button></div><div class="ml"><p>Para conectar contas, o <b>motor do JZ Hub</b> precisa estar ligado. É ele que faz o login oficial com o ' + nm + ' e guarda a chave de acesso com segurança.</p><p class="note">Assim que o motor estiver no ar, este botão abre a tela oficial de login da rede e a conta aparece aqui como conectada.</p><a class="btn pri" href="#config" data-close>Configurar o motor</a></div>', 520);
@@ -320,6 +328,7 @@
     if (d.act === 'connect') { location.hash = '#conexoes'; document.body.classList.remove('menu'); return; }
     if (d.go) { location.hash = '#' + d.go; return; }
     if (d.connect) return connect(d.connect);
+    if (d.igok !== undefined) { t.disabled = true; return connect('instagram', true); }
     if (d.disc) { if (S.api && engineOnline) api('/accounts/' + d.disc, { method: 'DELETE' }).catch(function () {}); S.accounts = S.accounts.filter(function (a) { return a.id !== d.disc; }); save(); route(); toast('Conta desconectada'); return; }
     if (d.pt) { postTab = d.pt; return renderPosts(); }
     if (d.pv) { postView = d.pv; return renderPosts(); }
