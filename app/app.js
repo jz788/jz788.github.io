@@ -246,6 +246,10 @@
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && layer.innerHTML) closeModal(); });
 
+  var intro = document.getElementById('intro');
+  var appEl = document.querySelector('.app');
+  function endIntro() { if (!intro) return; intro.remove(); intro = null; appEl.classList.add('enter'); setTimeout(function () { appEl.classList.remove('enter'); }, 1200); }
+  if (intro) { intro.addEventListener('click', endIntro); intro.addEventListener('animationend', function (e) { if (e.animationName === 'introOut') endIntro(); }); }
   route();
   checkEngine();
 })();
