@@ -20,8 +20,10 @@
   function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600); }
   function fmt(iso) { if (!iso) return 'Agora'; var d = new Date(iso); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
   function acc(id) { return S.accounts.find(function (a) { return a.id === id; }); }
+  function socials() { return S.accounts.filter(function (a) { return NETS[a.net]; }); }
+  function driveAcc() { return S.accounts.find(function (a) { return a.net === 'drive'; }); }
   function avatar(a, big) {
-    var n = NETS[a.net] || { s: '?', c: '' };
+    var n = NETS[a.net] || { s: 'D', c: 'yt' };
     return '<span class="av"' + (big ? ' style="width:34px;height:34px"' : '') + '>' + (a.avatar ? '<img src="' + esc(a.avatar) + '" alt="">' : esc((a.name || a.handle || '?').replace('@', '').charAt(0).toUpperCase())) + '<span class="net ' + n.c + '" aria-hidden="true">' + n.s.charAt(0) + '</span></span>';
   }
 
@@ -42,7 +44,7 @@
   /* ---------- barra lateral ---------- */
   function renderSide() {
     var c = $('#sideConns');
-    c.innerHTML = S.accounts.length ? S.accounts.map(function (a) { return '<div class="conn">' + avatar(a) + '<span>' + esc(a.handle || a.name) + '</span></div>'; }).join('') : '<div class="empty-side">Nenhuma conta conectada. Clique em + para conectar quantas quiser.</div>';
+    c.innerHTML = socials().length ? socials().map(function (a) { return '<div class="conn">' + avatar(a) + '<span>' + esc(a.handle || a.name) + '</span></div>'; }).join('') : '<div class="empty-side">Nenhuma conta conectada. Clique em + para conectar quantas quiser.</div>';
     $('#engine').innerHTML = '<b style="background:' + (engineOnline ? 'var(--ok)' : '#555') + '"></b>' + (engineOnline ? 'Motor ligado' : 'Motor desligado');
     var today = new Date().toDateString();
     var sent = function (net) { return S.posts.filter(function (p) { return p.status === 'publicado' && new Date(p.when || p.created).toDateString() === today && p.accounts.some(function (id) { var a = acc(id); return a && a.net === net; }); }).length; };
@@ -68,7 +70,9 @@
   function postRow(p) {
     var as = p.accounts.map(acc).filter(Boolean);
     var cls = { publicado: 'ok', erro: 'err', rascunho: '', programado: '', enviando: 'warn', manual: 'warn' }[p.status] || '';
-    return '<div class="post">' + (as[0] ? avatar(as[0]) : '<span class="av">?</span>') + '<div class="t"><div>' + esc(p.caption || p.video && p.video.name || 'Sem legenda') + '</div><div class="small mut">' + esc(as.map(function (a) { return a.handle; }).join(', ') || 'sem conta') + ' · ' + fmt(p.when) + '</div></div>' +
+    var errs = p.jobs ? Object.keys(p.jobs).filter(function (k) { return p.jobs[k].error; }).map(function (k) { var a = acc(k); return (a ? a.handle + ': ' : '') + p.jobs[k].error; }) : [];
+    var links = p.jobs ? Object.keys(p.jobs).filter(function (k) { return p.jobs[k].link; }).map(function (k) { var a = acc(k); return '<a class="small" style="text-decoration:underline" href="' + esc(p.jobs[k].link) + '" target="_blank" rel="noopener">' + esc(a ? a.handle : 'abrir') + '</a>'; }) : [];
+    return '<div class="post">' + (as[0] ? avatar(as[0]) : '<span class="av">?</span>') + '<div class="t"><div>' + esc(p.caption || p.video && p.video.name || 'Sem legenda') + '</div><div class="small mut">' + esc(as.map(function (a) { return a.handle; }).join(', ') || 'sem conta') + ' · ' + fmt(p.when) + '</div>' + (errs.length ? '<div class="small" style="color:#ff8a94;white-space:normal">' + esc(errs.join(' · ')) + '</div>' : '') + (links.length > 1 ? '<div style="display:flex;gap:8px">' + links.join('') + '</div>' : '') + '</div>' +
       (p.link ? '<a class="small" href="' + esc(p.link) + '" target="_blank" rel="noopener">Abrir</a>' : '') + '<span class="pill ' + cls + '">' + esc(p.status) + '</span></div>';
   }
 
@@ -82,7 +86,7 @@
     var week = S.posts.filter(function (p) { return p.status === 'publicado' && (Date.now() - new Date(p.when || p.created)) < 7 * 864e5; }).length;
     view.innerHTML = header(hi + ', João', d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })) +
       '<div class="row3 rise"><div><span class="ring">' + week + '</span><div><div class="lbl">Sequência da semana</div><div class="small mut">' + (week ? week + ' posts nesta semana' : 'Um post nesta semana começa a sequência') + '</div></div></div>' +
-      '<div><span class="ring">' + S.accounts.length + '</span><div><div class="lbl">Canais</div><div class="small mut">' + (S.accounts.length ? 'Conectados · <a href="#conexoes" style="text-decoration:underline">adicionar mais</a>' : '<a href="#conexoes" style="text-decoration:underline">Conectar a primeira conta</a>') + '</div></div></div>' +
+      '<div><span class="ring">' + socials().length + '</span><div><div class="lbl">Canais</div><div class="small mut">' + (socials().length ? 'Conectados · <a href="#conexoes" style="text-decoration:underline">adicionar mais</a>' : '<a href="#conexoes" style="text-decoration:underline">Conectar a primeira conta</a>') + '</div></div></div>' +
       '<div><span class="ring">' + drafts + '</span><div><div class="lbl">Rascunhos</div><div class="small mut">' + (drafts ? 'Esperando você' : 'Nada esperando') + '</div></div></div></div>' +
       '<div><div class="small mut" style="margin-bottom:8px"><b style="color:var(--txt)">Esta semana</b></div><div class="grid3">' +
       [['Posts', week], ['Visualizações', 0], ['Engajamento', 0]].map(function (s) { return '<div class="box stat rise"><div class="small mut">' + s[0] + '</div><div class="v">' + s[1] + '</div><div class="small mut">sem mudança</div></div>'; }).join('') + '</div></div>' +
@@ -127,9 +131,9 @@
       '</div><p class="note">As métricas chegam pelo motor, que lê cada post publicado nas redes.</p>';
   }
   function renderConnections() {
-    view.innerHTML = header('Conexões', S.accounts.length + (S.accounts.length === 1 ? ' conta conectada' : ' contas conectadas') + ' · sem limite de contas', '<span></span>') +
+    view.innerHTML = header('Conexões', socials().length + (socials().length === 1 ? ' conta conectada' : ' contas conectadas') + ' · sem limite de contas', '<span></span>') +
       '<div class="nets">' + Object.keys(NETS).map(function (k) { return '<button data-connect="' + k + '"><span class="av"><span class="net ' + NETS[k].c + '" style="position:static;width:24px;height:24px;font-size:10px;border:0">' + NETS[k].s + '</span></span><span><b>+ ' + NETS[k].n + '</b><br><span class="small mut">' + { tiktok: 'Login oficial do TikTok', instagram: 'Conta profissional, via Instagram', youtube: 'Login do Google do canal' }[k] + '</span></span></button>'; }).join('') + '</div>' +
-      (S.accounts.length ? '<div class="cards">' + S.accounts.map(function (a) { return '<div class="box acc rise"><div style="display:flex;gap:12px;align-items:center">' + avatar(a, true) + '<div><b>' + esc(a.handle) + '</b><div class="small mut">' + NETS[a.net].n + (a.name ? ' · ' + esc(a.name) : '') + '</div></div></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="pill ok">Conectada</span><button class="btn" data-disc="' + a.id + '">Desconectar</button></div></div>'; }).join('') + '</div>'
+      (socials().length ? '<div class="cards">' + socials().map(function (a) { return '<div class="box acc rise"><div style="display:flex;gap:12px;align-items:center">' + avatar(a, true) + '<div><b>' + esc(a.handle) + '</b><div class="small mut">' + NETS[a.net].n + (a.name ? ' · ' + esc(a.name) : '') + '</div></div></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="pill ok">Conectada</span><button class="btn" data-disc="' + a.id + '">Desconectar</button></div></div>'; }).join('') + '</div>'
         : '<div class="box">' + emptyBox('Nenhuma conta conectada. Escolha uma rede acima.') + '</div>');
   }
   function renderConfig() {
@@ -138,13 +142,19 @@
       '<label class="field">Endereço do motor<input id="cfgApi" placeholder="https://jzhub-motor.SEU-USUARIO.workers.dev" value="' + esc(S.api) + '"></label>' +
       '<label class="field">Chave de acesso do motor<input id="cfgKey" type="password" autocomplete="off" value="' + esc(S.apiKey) + '"></label>' +
       '<div style="display:flex;gap:8px"><button class="btn pri" data-act="savecfg">Salvar</button><span class="small mut" style="align-self:center">' + (engineOnline ? 'Motor ligado' : 'Motor desligado') + '</span></div>' +
-      '<p class="note">Os dados das telas ficam guardados neste navegador. Contas, chaves e envios às redes ficam no motor.</p></div>';
+      '<p class="note">Os dados das telas ficam guardados neste navegador. Contas, chaves e envios às redes ficam no motor.</p></div>' +
+      '<div class="box" style="padding:16px;display:flex;flex-direction:column;gap:12px;max-width:620px"><b>Google Drive dos vídeos</b>' +
+      (driveAcc() ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>' + esc(driveAcc().handle) + '</span><span class="pill ok">Conectado</span><button class="btn" data-disc="' + driveAcc().id + '">Desconectar</button></div>' : '<p class="note" style="margin:0">O motor lê os vídeos do Drive pelo seu login do Google, sem precisar de link público.</p><button class="btn pri" data-connect="drive" style="align-self:flex-start">Conectar Google Drive</button>') + '</div>' +
+      '<div class="box" style="padding:16px;display:flex;flex-direction:column;gap:12px;max-width:620px"><b>Gerar chaves do motor</b><p class="note" style="margin:0">As chaves são criadas aqui no seu navegador e não vão para nenhum lugar. Copie cada uma e cole no Cloudflare como <b>Secreto</b>. A senha do motor também fica salva neste navegador.</p><button class="btn" data-act="genkeys" style="align-self:flex-start">Gerar chaves</button><div id="keys"></div></div>';
   }
+  function rnd(n) { var b = new Uint8Array(n); crypto.getRandomValues(b); return b; }
+  function b64(u) { return btoa(String.fromCharCode.apply(null, u)); }
 
   /* ---------- conectar conta ---------- */
   function connect(net) {
-    if (S.api && engineOnline) { location.href = S.api.replace(/\/$/, '') + '/auth/' + net + '/start?back=' + encodeURIComponent(location.origin + location.pathname + '#conexoes'); return; }
-    modal('<div class="mh"><b>Conectar ' + NETS[net].n + '</b><button class="btn" data-close>Fechar</button></div><div class="ml"><p>Para conectar contas, o <b>motor do JZ Hub</b> precisa estar ligado. É ele que faz o login oficial com o ' + NETS[net].n + ' e guarda a chave de acesso com segurança.</p><p class="note">Assim que o motor estiver no ar, este botão abre a tela oficial de login da rede e a conta aparece aqui como conectada.</p><a class="btn pri" href="#config" data-close>Configurar o motor</a></div>', 520);
+    if (S.api && engineOnline) { toast('Abrindo o login oficial...'); api('/auth/' + net + '/start', { method: 'POST' }).then(function (r) { location.href = r.url; }).catch(function (e) { toast('Erro: ' + e.message); }); return; }
+    var nm = net === 'drive' ? 'Google Drive' : NETS[net].n;
+    modal('<div class="mh"><b>Conectar ' + nm + '</b><button class="btn" data-close>Fechar</button></div><div class="ml"><p>Para conectar contas, o <b>motor do JZ Hub</b> precisa estar ligado. É ele que faz o login oficial com o ' + nm + ' e guarda a chave de acesso com segurança.</p><p class="note">Assim que o motor estiver no ar, este botão abre a tela oficial de login da rede e a conta aparece aqui como conectada.</p><a class="btn pri" href="#config" data-close>Configurar o motor</a></div>', 520);
   }
 
   /* ---------- criar post ---------- */
@@ -157,14 +167,14 @@
     var tt = draft.opts.tiktok, branded = tt.commercial && tt.branded;
     var needPriv = n.tiktok && !tt.privacy;
     var needComm = n.tiktok && tt.commercial && !tt.yourBrand && !tt.branded;
-    var canGo = draft.accounts.length && (draft.video || draft.caption);
+    var canGo = draft.accounts.length && draft.video && (draft.video.url || !engineOnline);
     var body1 = '<div><div class="small mut" style="margin-bottom:8px">Contas · ' + draft.accounts.length + ' selecionadas</div>' +
-      (S.accounts.length ? '<div class="pick">' + S.accounts.map(function (a) { return '<button class="' + (draft.accounts.indexOf(a.id) > -1 ? 'on' : '') + '" data-pick="' + a.id + '" title="' + esc(a.handle) + '" aria-pressed="' + (draft.accounts.indexOf(a.id) > -1) + '">' + avatar(a, true) + '</button>'; }).join('') + '</div>'
+      (socials().length ? '<div class="pick">' + socials().map(function (a) { return '<button class="' + (draft.accounts.indexOf(a.id) > -1 ? 'on' : '') + '" data-pick="' + a.id + '" title="' + esc(a.handle) + '" aria-pressed="' + (draft.accounts.indexOf(a.id) > -1) + '">' + avatar(a, true) + '</button>'; }).join('') + '</div>'
         : '<div class="warnbox">Nenhuma conta conectada. <a href="#conexoes" data-close style="text-decoration:underline">Conecte uma conta</a> para escolher aqui.</div>') + '</div>' +
       '<div class="cap"><textarea id="cap" placeholder="Insira as legendas das suas postagens...">' + esc(draft.caption) + '</textarea><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px">' +
       '<div style="display:flex;gap:10px;align-items:center"><label class="media" title="Adicionar vídeo">+<input type="file" accept="video/*" id="vfile" hidden></label>' + (draft.video ? '<div class="small"><b>' + esc(draft.video.name) + '</b><br><span class="mut">' + (draft.video.size ? (draft.video.size / 1048576).toFixed(1) + ' MB · ' : '') + 'original, sem compressão</span></div>' : '<div class="small mut">Adicione o vídeo original</div>') + '</div>' +
       '<span class="cnt">' + draft.caption.length + '/2200</span></div></div>' +
-      '<label class="field">Ou link do vídeo no Google Drive (o motor baixa o original na hora de postar)<input id="vlink" placeholder="https://drive.google.com/file/d/..." value="' + esc(draft.video && draft.video.url || '') + '"></label>';
+      '<label class="field">Link do vídeo no Google Drive (obrigatório: o motor pega o original direto do Drive na hora de postar)<input id="vlink" placeholder="https://drive.google.com/file/d/..." value="' + esc(draft.video && draft.video.url || '') + '"></label>';
     var body2 = '';
     if (n.tiktok) {
       body2 += '<div class="netbox"><h3><span class="net tt" style="position:static;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px">T</span>TikTok</h3>' +
@@ -226,6 +236,14 @@
     if (d.pt) { postTab = d.pt; return renderPosts(); }
     if (d.pv) { postView = d.pv; return renderPosts(); }
     if (d.act === 'csv') { var rows = [['data', 'status', 'contas', 'legenda', 'link']].concat(S.posts.map(function (p) { return [p.when || p.created, p.status, p.accounts.map(function (id) { var a = acc(id); return a ? a.handle : id; }).join(' '), (p.caption || '').replace(/\n/g, ' '), p.link || '']; })); var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n'); var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'jzhub-publicacoes.csv'; a.click(); return; }
+    if (d.act === 'genkeys') {
+      var ak = b64(rnd(24)).replace(/[+/=]/g, function (c) { return { '+': 'x', '/': 'y', '=': '' }[c]; });
+      var ek = b64(rnd(32));
+      S.apiKey = ak; save(); var kf = $('#cfgKey'); if (kf) kf.value = ak;
+      $('#keys').innerHTML = [['ACCESS_KEY', ak], ['ENC_KEY', ek]].map(function (k) { return '<label class="field">' + k[0] + '<div style="display:flex;gap:6px"><input readonly value="' + k[1] + '" style="flex:1"><button class="btn" data-copy="' + k[1] + '">Copiar</button></div></label>'; }).join('') + '<p class="note" style="margin:0">Guarde o ENC_KEY só no Cloudflare. Se perder, basta conectar as contas de novo.</p>';
+      return;
+    }
+    if (d.copy) { (navigator.clipboard ? navigator.clipboard.writeText(d.copy) : Promise.reject()).then(function () { toast('Copiado'); }).catch(function () { toast('Selecione e copie manualmente'); }); return; }
     if (d.act === 'savecfg') { S.api = $('#cfgApi').value.trim(); S.apiKey = $('#cfgKey').value.trim(); save(); toast('Configuração salva'); checkEngine(); return renderConfig(); }
     if (!draft) return;
     if (d.pick) { var i = draft.accounts.indexOf(d.pick); if (i > -1) draft.accounts.splice(i, 1); else draft.accounts.push(d.pick); var a2 = acc(d.pick); if (a2 && i === -1) draft.preview = a2.net; return renderCreate(); }
@@ -250,6 +268,13 @@
   var appEl = document.querySelector('.app');
   function endIntro() { if (!intro) return; intro.remove(); intro = null; appEl.classList.add('enter'); setTimeout(function () { appEl.classList.remove('enter'); }, 1200); }
   if (intro) { intro.addEventListener('click', endIntro); intro.addEventListener('animationend', function (e) { if (e.animationName === 'introOut') endIntro(); }); }
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (q.get('ok')) setTimeout(function () { toast('Conta conectada: ' + q.get('ok')); }, 3200);
+    if (q.get('erro')) setTimeout(function () { toast('Erro: ' + q.get('erro')); }, 3200);
+    if (q.get('ok') || q.get('erro')) history.replaceState(null, '', location.pathname + location.hash);
+  })();
   route();
   checkEngine();
+  setInterval(function () { if (S.api && !layer.innerHTML) checkEngine(); }, 30000);
 })();
