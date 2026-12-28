@@ -33,14 +33,14 @@
   function api(path, opt) {
     opt = opt || {};
     opt.headers = Object.assign({ 'Content-Type': 'application/json' }, S.apiKey ? { Authorization: 'Bearer ' + S.apiKey } : {}, opt.headers || {});
-    return fetch(S.api.replace(/\/$/, '') + path, opt).then(function (r) { if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.status); }); return r.json(); });
+    return fetch(S.api.replace(/\/$/, '') + path, opt).then(function (r) { return r.text().then(function (t) { var d = null; try { d = JSON.parse(t); } catch (e) {} if (!r.ok) throw new Error((d && d.erro) || t || ('erro ' + r.status)); return d; }); });
   }
   function checkEngine() {
     if (!S.api) { engineOnline = false; renderSide(); return; }
     api('/health').then(function () { engineOnline = true; return api('/accounts'); }).then(function (list) {
       if (Array.isArray(list)) { S.accounts = list; save(); }
       return api('/posts');
-    }).then(function (posts) { if (Array.isArray(posts)) { S.posts = posts; save(); } route(); }).catch(function () { engineOnline = false; renderSide(); });
+    }).then(function (posts) { if (Array.isArray(posts)) { S.posts = posts.concat(S.posts.filter(function (p) { return p.status === 'rascunho' && !posts.some(function (q) { return q.id === p.id; }); })); save(); } route(); }).catch(function () { engineOnline = false; renderSide(); });
   }
 
   /* ---------- barra lateral ---------- */
@@ -69,6 +69,12 @@
     return '<div class="head"><div><h1>' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (right || '<button class="btn pri" data-act="create">+ Criar post</button>') + '</div></div>';
   }
   function emptyBox(text, btn) { return '<div class="empty"><div class="eico"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11"/></svg></div><div>' + text + '</div>' + (btn || '') + '</div>'; }
+  function niceErr(e) {
+    e = String(e || '');
+    if (/network connection lost|network|conexão de rede/i.test(e)) return 'A conexão caiu durante o envio. Clique em "Tentar de novo".';
+    if (/timed? ?out|tempo esgotado/i.test(e)) return 'A rede demorou para responder. Clique em "Tentar de novo".';
+    return e;
+  }
   var ST = { fila: 'na fila', enviando: 'enviando', processando: 'processando na rede', publicado: 'publicado', erro: 'erro', programado: 'agendado', rascunho: 'rascunho' };
   function postRow(p) {
     var as = p.accounts.map(acc).filter(Boolean);
@@ -77,11 +83,15 @@
       var j = p.jobs[k], a = acc(k), pct = j.up && j.up.size ? Math.floor(j.up.off / j.up.size * 100) : null;
       var txt = (a ? a.handle : 'conta') + ': ' + (ST[j.status] || j.status) + (j.status === 'enviando' && pct !== null ? ' ' + pct + '%' : '');
       if (j.link) return '<a class="small" style="text-decoration:underline" href="' + esc(j.link) + '" target="_blank" rel="noopener">' + esc(txt) + ' ↗</a>';
-      return '<span class="small" style="color:' + (j.status === 'erro' ? '#ff8a94' : 'var(--mut)') + '">' + esc(txt) + (j.error ? ' · ' + esc(j.error) : '') + '</span>';
+      return '<span class="small" style="color:' + (j.status === 'erro' ? '#ff8a94' : 'var(--mut)') + '">' + esc(txt) + (j.error ? ' · ' + esc(niceErr(j.error)) : '') + '</span>';
     }) : [];
     var when = p.when ? fmt(p.when) : (p.status === 'programado' ? 'agora' : fmt(p.created));
     return '<div class="post">' + (as[0] ? avatar(as[0]) : '<span class="av">?</span>') + '<div class="t"><div>' + esc(p.caption || p.video && p.video.name || 'Sem legenda') + '</div><div class="small mut">' + esc(when) + '</div>' + (jobs.length ? '<div style="display:flex;flex-direction:column;gap:2px;white-space:normal">' + jobs.join('') + '</div>' : '') + '</div>' +
-      (p.status === 'erro' && p.jobs ? '<button class="btn" data-retry="' + esc(p.id) + '">Tentar de novo</button>' : '') + '<span class="pill ' + cls + '">' + esc(ST[p.status] || p.status) + '</span></div>';
+      '<div style="display:flex;gap:6px;align-items:center;flex-shrink:0">' +
+      (p.status === 'erro' && p.jobs ? '<button class="btn" data-retry="' + esc(p.id) + '">Tentar de novo</button>' : '') +
+      (p.status === 'rascunho' ? '<button class="btn" data-edit="' + esc(p.id) + '">Editar</button>' : '') +
+      (p.status !== 'enviando' ? '<button class="btn" data-del="' + esc(p.id) + '" title="Excluir da lista do JZ Hub">Excluir</button>' : '') +
+      '<span class="pill ' + cls + '">' + esc(ST[p.status] || p.status) + '</span></div></div>';
   }
   function activeCount() { return S.posts.filter(function (p) { return p.status === 'enviando' || (p.status === 'programado' && (!p.when || new Date(p.when) <= new Date())); }).length; }
 
@@ -128,8 +138,8 @@
     hours.forEach(function (h) {
       html += '<div>' + String(h).padStart(2, '0') + ':00</div>';
       days.forEach(function (d) {
-        var ps = S.posts.filter(function (p) { if (!p.when) return false; var w = new Date(p.when); return w.toDateString() === d.toDateString() && w.getHours() === h; });
-        html += '<div class="' + (d.toDateString() === new Date().toDateString() ? 'today' : '') + '">' + ps.map(function (p) { var a = acc(p.accounts[0]); return '<span class="chip">' + esc((a ? NETS[a.net].s + ' · ' : '') + (p.caption || 'post')) + '</span>'; }).join('') + '</div>';
+        var ps = S.posts.filter(function (p) { var w = new Date(p.when || p.created); if (isNaN(w)) return false; return w.toDateString() === d.toDateString() && w.getHours() === h; });
+        html += '<div class="' + (d.toDateString() === new Date().toDateString() ? 'today' : '') + '">' + ps.map(function (p) { var a = acc(p.accounts[0]); return '<span class="chip"' + (p.status === 'erro' ? ' style="border-color:#ff8a94;color:#ff8a94"' : '') + ' title="' + esc(ST[p.status] || p.status) + '">' + esc((a ? NETS[a.net].s + ' · ' : '') + (p.caption || 'post')) + '</span>'; }).join('') + '</div>';
       });
     });
     return html + '</div>';
@@ -156,7 +166,7 @@
       '<div style="display:flex;gap:8px"><button class="btn pri" data-act="savecfg">Salvar</button><span class="small mut" style="align-self:center">' + (engineOnline ? 'Motor ligado' : 'Motor desligado') + '</span></div>' +
       '<p class="note">Os dados das telas ficam guardados neste navegador. Contas, chaves e envios às redes ficam no motor.</p></div>' +
       '<div class="box" style="padding:16px;display:flex;flex-direction:column;gap:12px;max-width:620px"><b>Google Drive dos vídeos</b>' +
-      (driveAcc() ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>' + esc(driveAcc().handle) + '</span><span class="pill ok">Conectado</span><button class="btn" data-disc="' + driveAcc().id + '">Desconectar</button></div>' : '<p class="note" style="margin:0">O motor lê os vídeos do Drive pelo seu login do Google, sem precisar de link público.</p><button class="btn pri" data-connect="drive" style="align-self:flex-start">Conectar Google Drive</button>') + '</div>' +
+      (driveAcc() ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>' + esc(driveAcc().handle) + '</span><span class="pill ok">Conectado</span><button class="btn" data-connect="drive">Reconectar</button><button class="btn" data-disc="' + driveAcc().id + '">Desconectar</button></div><p class="note" style="margin:0">Os vídeos que você escolhe ao criar um post sobem direto para este Drive, pelo seu login.</p>' : '<p class="note" style="margin:0">O motor lê os vídeos do Drive pelo seu login do Google, sem precisar de link público.</p><button class="btn pri" data-connect="drive" style="align-self:flex-start">Conectar Google Drive</button>') + '</div>' +
       '<div class="box" style="padding:16px;display:flex;flex-direction:column;gap:12px;max-width:620px"><b>Gerar chaves do motor</b><p class="note" style="margin:0">As chaves são criadas aqui no seu navegador e não vão para nenhum lugar. Copie cada uma e cole no Cloudflare como <b>Secreto</b>. A senha do motor também fica salva neste navegador.</p><button class="btn" data-act="genkeys" style="align-self:flex-start">Gerar chaves</button><div id="keys"></div></div>';
   }
   function rnd(n) { var b = new Uint8Array(n); crypto.getRandomValues(b); return b; }
@@ -179,14 +189,22 @@
     var tt = draft.opts.tiktok, branded = tt.commercial && tt.branded;
     var needPriv = n.tiktok && !tt.privacy;
     var needComm = n.tiktok && tt.commercial && !tt.yourBrand && !tt.branded;
-    var canGo = draft.accounts.length && draft.video && (draft.video.url || !engineOnline);
+    var v = draft.video;
+    var canGo = draft.accounts.length && v && (v.url || !engineOnline);
+    var vInfo = !v ? '<div class="small mut">Escolha o vídeo do seu computador</div>'
+      : '<div class="small" style="min-width:220px"><b>' + esc(v.name) + '</b><br>' +
+        (v.err ? '<span style="color:#ff8a94">' + esc(v.err) + '</span>'
+          : v.url ? '<span class="mut">' + (v.size ? (v.size / 1048576).toFixed(1) + ' MB · ' : '') + 'pronto no seu Drive, original sem compressão</span>'
+          : v.size && engineOnline ? '<span class="mut">Enviando para o seu Drive… <span id="vpct">' + (v.pct || 0) + '%</span></span><div class="bar" style="margin-top:4px;height:5px"><i id="vbar" style="height:5px;transition:width .2s;width:' + (v.pct || 0) + '%"></i></div>'
+          : '<span class="mut">' + (v.size ? (v.size / 1048576).toFixed(1) + ' MB' : '') + '</span>') + '</div>';
     var body1 = '<div><div class="small mut" style="margin-bottom:8px">Contas · ' + draft.accounts.length + ' selecionadas</div>' +
       (socials().length ? '<div class="pick">' + socials().map(function (a) { return '<button class="' + (draft.accounts.indexOf(a.id) > -1 ? 'on' : '') + '" data-pick="' + a.id + '" title="' + esc(a.handle) + '" aria-pressed="' + (draft.accounts.indexOf(a.id) > -1) + '">' + avatar(a, true) + '</button>'; }).join('') + '</div>'
         : '<div class="warnbox">Nenhuma conta conectada. <a href="#conexoes" data-close style="text-decoration:underline">Conecte uma conta</a> para escolher aqui.</div>') + '</div>' +
       '<div class="cap"><textarea id="cap" placeholder="Insira as legendas das suas postagens...">' + esc(draft.caption) + '</textarea><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px">' +
-      '<div style="display:flex;gap:10px;align-items:center"><label class="media" title="Adicionar vídeo">+<input type="file" accept="video/*" id="vfile" hidden></label>' + (draft.video ? '<div class="small"><b>' + esc(draft.video.name) + '</b><br><span class="mut">' + (draft.video.size ? (draft.video.size / 1048576).toFixed(1) + ' MB · ' : '') + 'original, sem compressão</span></div>' : '<div class="small mut">Adicione o vídeo original</div>') + '</div>' +
+      '<div style="display:flex;gap:10px;align-items:center"><label class="media" title="Escolher vídeo">+<input type="file" accept="video/*" id="vfile" hidden></label>' + vInfo + '</div>' +
       '<span class="cnt">' + draft.caption.length + '/2200</span></div></div>' +
-      '<label class="field">Link do vídeo no Google Drive (obrigatório: o motor pega o original direto do Drive na hora de postar)<input id="vlink" placeholder="https://drive.google.com/file/d/..." value="' + esc(draft.video && draft.video.url || '') + '"></label>';
+      (engineOnline && !driveAcc() ? '<div class="warnbox">Para enviar vídeos, conecte o Google Drive em <a href="#config" data-close style="text-decoration:underline">Configurações</a>.</div>' : '') +
+      '<details' + (v && v.url && !v.size ? ' open' : '') + '><summary class="small mut" style="cursor:pointer">Ou use um vídeo que já está no seu Google Drive</summary><label class="field" style="margin-top:8px">Link do vídeo no Drive<input id="vlink" placeholder="https://drive.google.com/file/d/..." value="' + esc(v && !v.size && v.url || '') + '"></label></details>';
     var body2 = '';
     if (n.tiktok) {
       body2 += '<div class="netbox"><h3><span class="net tt" style="position:static;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px">T</span>TikTok</h3>' +
@@ -213,25 +231,67 @@
       '<div class="mf"><button class="btn" data-act="savedraft">Salvar rascunho</button><div style="display:flex;gap:8px">' + (draft.step === 2 ? '<button class="btn" data-step="1">Voltar</button>' : '') +
       '<button class="btn pri" data-act="' + (draft.step === 1 ? 'next' : 'schedule') + '"' + ((draft.step === 1 ? !canGo : blocked) ? ' disabled' : '') + '>' + (draft.step === 1 ? 'Continuar' : (needPriv ? 'Escolha a privacidade do TikTok' : (draft.when ? 'Agendar post' : 'Publicar agora'))) + '</button></div></div>', 1040, true);
     var cap = $('#cap'); if (cap) cap.addEventListener('input', function () { draft.caption = cap.value; $('.cnt').textContent = cap.value.length + '/2200'; var o = $('.ov2'); if (o) o.lastChild.textContent = cap.value || 'Sua legenda aparece aqui'; });
-    var vf = $('#vfile'); if (vf) vf.addEventListener('change', function () { var f = vf.files[0]; if (!f) return; draft.video = { name: f.name, size: f.size, local: URL.createObjectURL(f) }; renderCreate(); });
-    var vl = $('#vlink'); if (vl) vl.addEventListener('change', function () { var u = vl.value.trim(); if (u) draft.video = Object.assign(draft.video || { name: 'Vídeo do Drive' }, { url: u }); renderCreate(); });
+    var vf = $('#vfile'); if (vf) vf.addEventListener('change', function () {
+      var f = vf.files[0]; if (!f) return;
+      if (draft.video && draft.video.xhr) try { draft.video.xhr.abort(); } catch (e) {}
+      var nv = draft.video = { name: f.name, size: f.size, type: f.type || 'video/mp4', local: URL.createObjectURL(f), pct: 0 };
+      if (S.api && engineOnline) { if (driveAcc()) uploadVideo(f, nv); else nv.err = 'Conecte o Google Drive em Configurações para enviar vídeos.'; }
+      renderCreate();
+    });
+    var vl = $('#vlink'); if (vl) vl.addEventListener('change', function () { var u = vl.value.trim(); if (!u) return; if (draft.video && draft.video.xhr) try { draft.video.xhr.abort(); } catch (e) {} draft.video = { name: 'Vídeo do Drive', url: u }; renderCreate(); });
     ['igcollab', 'igcover', 'yttitle', 'ytvis', 'when'].forEach(function (id) { var el = $('#' + id); if (!el) return; el.addEventListener('change', function () { if (id === 'igcollab') draft.opts.instagram.collab = el.value; if (id === 'igcover') draft.opts.instagram.cover = el.value; if (id === 'yttitle') draft.opts.youtube.title = el.value; if (id === 'ytvis') draft.opts.youtube.visibility = el.value; if (id === 'when') { draft.when = el.value; renderCreate(); } }); });
+  }
+  function uploadVideo(f, v) {
+    api('/upload/start', { method: 'POST', body: JSON.stringify({ name: f.name, size: f.size, type: v.type }) }).then(function (r) {
+      if (!r || !r.url) throw new Error('O Google Drive não abriu o envio. Tente de novo.');
+      return new Promise(function (ok, bad) {
+        var x = new XMLHttpRequest(); v.xhr = x;
+        x.open('PUT', r.url);
+        x.setRequestHeader('Content-Type', v.type);
+        x.upload.onprogress = function (e) { if (!e.lengthComputable) return; v.pct = Math.min(99, Math.floor(e.loaded / e.total * 100)); var a = $('#vpct'), b = $('#vbar'); if (a) a.textContent = v.pct + '%'; if (b) b.style.width = v.pct + '%'; };
+        x.onload = function () { if (x.status >= 200 && x.status < 300) { try { ok(JSON.parse(x.responseText)); } catch (e) { bad(new Error('Resposta estranha do Google Drive. Tente de novo.')); } } else bad(new Error('O Google Drive recusou o envio (' + x.status + '). Tente de novo.')); };
+        x.onerror = function () { bad(new Error('A conexão caiu durante o envio. Escolha o vídeo de novo.')); };
+        x.onabort = function () { bad(null); };
+        x.send(f);
+      });
+    }).then(function (d) {
+      v.xhr = null; v.url = d.id; v.pct = 100;
+      if (draft && draft.video === v && layer.innerHTML) renderCreate();
+    }).catch(function (e) {
+      v.xhr = null; if (!e) return;
+      v.err = e.message;
+      if (draft && draft.video === v && layer.innerHTML) renderCreate();
+    });
+  }
+  function toLocalInput(iso) { if (!iso) return ''; var d = new Date(iso); if (isNaN(d)) return ''; return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+  function editDraft(id) {
+    var p = S.posts.find(function (x) { return x.id === id; }); if (!p) return;
+    draft = newDraft();
+    draft.id = p.id; draft.accounts = (p.accounts || []).filter(acc); draft.caption = p.caption || '';
+    draft.video = p.video && (p.video.url || p.video.name) ? { name: p.video.name || 'Vídeo do Drive', url: p.video.url || '' } : null;
+    if (draft.video && !draft.video.url) draft.video = null;
+    var o = JSON.parse(JSON.stringify(p.opts || {}));
+    draft.opts.tiktok = Object.assign(draft.opts.tiktok, o.tiktok || {});
+    draft.opts.instagram = Object.assign(draft.opts.instagram, o.instagram || {}, { collab: [].concat((o.instagram || {}).collab || []).join(', ') });
+    draft.opts.youtube = Object.assign(draft.opts.youtube, o.youtube || {});
+    draft.when = toLocalInput(p.when);
+    renderCreate();
   }
   function finishPost(status) {
     var collab = draft.opts.instagram.collab.split(',').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
     var p = { id: draft.id, accounts: draft.accounts.slice(), caption: draft.caption, video: draft.video ? { name: draft.video.name, size: draft.video.size, url: draft.video.url || '' } : null, opts: JSON.parse(JSON.stringify(draft.opts)), when: draft.when ? new Date(draft.when).toISOString() : null, status: status, created: new Date().toISOString() };
     p.opts.instagram.collab = collab;
     if (status !== 'rascunho' && S.api && engineOnline) {
-      api('/posts', { method: 'POST', body: JSON.stringify(p) }).then(function (r) { Object.assign(p, r || {}); S.posts.push(p); save(); toast(p.when ? 'Post agendado para ' + fmt(p.when) : 'Post na fila: começa a enviar em até 1 minuto'); closeModal(); postTab = 'programado'; postView = 'lista'; location.hash = '#posts'; route(); }).catch(function (e) { toast('Erro no motor: ' + e.message); });
+      api('/posts', { method: 'POST', body: JSON.stringify(p) }).then(function (r) { Object.assign(p, r || {}); S.posts = S.posts.filter(function (x) { return x.id !== p.id; }); S.posts.push(p); save(); toast(p.when ? 'Post agendado para ' + fmt(p.when) : 'Post na fila: começa a enviar em até 1 minuto'); closeModal(); postTab = 'programado'; postView = 'lista'; location.hash = '#posts'; route(); }).catch(function (e) { toast('Erro no motor: ' + e.message); });
       return;
     }
-    S.posts.push(p); save(); closeModal(); route();
+    S.posts = S.posts.filter(function (x) { return x.id !== p.id; }); S.posts.push(p); save(); closeModal(); route();
     toast(status === 'rascunho' ? 'Rascunho salvo' : 'Post na fila. Ele sai quando o motor estiver ligado.');
   }
 
   /* ---------- modal ---------- */
   function modal(html, w) { layer.innerHTML = '<div class="ov" data-ovl><div class="modal" role="dialog" aria-modal="true" style="width:min(' + (w || 900) + 'px,100%)">' + html + '</div></div>'; }
-  function closeModal() { layer.innerHTML = ''; }
+  function closeModal() { if (draft && draft.video && draft.video.xhr) { try { draft.video.xhr.abort(); } catch (e) {} } layer.innerHTML = ''; }
 
   /* ---------- cliques ---------- */
   document.addEventListener('click', function (e) {
@@ -260,6 +320,13 @@
       return;
     }
     if (d.act === 'clearerr') { lastErr = ''; return route(); }
+    if (d.edit) return editDraft(d.edit);
+    if (d.del) {
+      if (!t.classList.contains('sure')) { t.classList.add('sure'); t.textContent = 'Confirmar'; setTimeout(function () { if (t.isConnected) { t.classList.remove('sure'); t.textContent = 'Excluir'; } }, 3000); return; }
+      var dp = S.posts.find(function (x) { return x.id === d.del; });
+      if (dp && dp.jobs && S.api && engineOnline) api('/posts/' + d.del, { method: 'DELETE' }).catch(function () {});
+      S.posts = S.posts.filter(function (x) { return x.id !== d.del; }); save(); route(); toast('Post excluído do JZ Hub'); return;
+    }
     if (d.act === 'genkeys') {
       var ak = b64(rnd(24)).replace(/[+/=]/g, function (c) { return { '+': 'x', '/': 'y', '=': '' }[c]; });
       var ek = b64(rnd(32));
@@ -277,7 +344,7 @@
     if (d.tt) { var o = draft.opts.tiktok; o[d.tt] = !o[d.tt]; if (d.tt === 'commercial' && !o.commercial) { o.yourBrand = false; o.branded = false; } return renderCreate(); }
     if (d.igfeed !== undefined) { draft.opts.instagram.feed = !draft.opts.instagram.feed; return renderCreate(); }
     if (d.act === 'next') { draft.step = 2; return renderCreate(); }
-    if (d.act === 'savedraft') return finishPost('rascunho');
+    if (d.act === 'savedraft') { if (draft.video && draft.video.xhr) { toast('Espere o vídeo terminar de subir'); return; } return finishPost('rascunho'); }
     if (d.act === 'schedule') { if (t.disabled) return; return finishPost('programado'); }
   });
   document.addEventListener('change', function (e) {

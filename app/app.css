@@ -149,3 +149,6 @@ button{cursor:pointer}
 .main>.head h1{background:linear-gradient(90deg,var(--txt),#ff8a94,var(--txt));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 4s linear infinite}
 @keyframes shine{to{background-position:-200% 0}}
 @media (prefers-reduced-motion: reduce){.dot,.rise,.app.enter .side,.app.enter .main>*,.main>.head h1,.intro *,.intro:before{animation:none!important}.intro{animation:introOut .3s linear .8s forwards}}
+
+.btn.sure{background:var(--red);border-color:var(--red);color:#fff}
+details summary{list-style:revert}
