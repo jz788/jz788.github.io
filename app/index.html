@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JZ Hub</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Menu">
+    <div class="brand">JZ Hub<span class="dot" aria-hidden="true"></span></div>
+    <button class="btn pri block" data-act="create">+ Criar</button>
+    <nav class="nav" aria-label="Seções">
+      <a href="#inicio" data-r="inicio"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5V14H2z"/></svg>Início</a>
+      <a href="#posts" data-r="posts"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6h6M5 9h4"/></svg>Publicações</a>
+      <a href="#calendario" data-r="calendario"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg>Calendário</a>
+      <a href="#insights" data-r="insights"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 13V8M8 13V4M13 13V9"/></svg>Insights</a>
+    </nav>
+    <div>
+      <div class="sec-t"><span>Conexões</span><button aria-label="Conectar nova conta" data-act="connect">+</button></div>
+      <div class="conns" id="sideConns"></div>
+    </div>
+    <div class="side-foot">
+      <div class="engine" id="engine"></div>
+      <div class="quota" id="quota"></div>
+      <a class="me" href="#config"><span class="av">J</span><span>Configurações</span></a>
+    </div>
+  </aside>
+  <main class="main" id="view"></main>
+</div>
+<div id="layer"></div>
+<script src="app.js"></script>
+</body>
+</html>

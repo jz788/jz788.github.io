@@ -1,0 +1,251 @@
+/* JZ Hub — app (telas). Os dados ficam neste navegador; o envio às redes é feito pelo motor (API). */
+(function () {
+  'use strict';
+  var KEY = 'jzhub.v1';
+  var NETS = { tiktok: { s: 'TT', n: 'TikTok', c: 'tt' }, instagram: { s: 'IG', n: 'Instagram', c: 'ig' }, youtube: { s: 'YT', n: 'YouTube', c: 'yt' } };
+  var PRIV = [['PUBLIC_TO_EVERYONE', 'Todos'], ['MUTUAL_FOLLOW_FRIENDS', 'Amigos'], ['FOLLOWER_OF_CREATOR', 'Seguidores'], ['SELF_ONLY', 'Só eu']];
+  var S = load();
+  var engineOnline = false;
+  var view = document.getElementById('view');
+  var layer = document.getElementById('layer');
+
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.accounts) return s; } catch (e) {}
+    return { api: '', apiKey: '', accounts: [], posts: [] };
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function $(sel, el) { return (el || document).querySelector(sel); }
+  function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600); }
+  function fmt(iso) { if (!iso) return 'Agora'; var d = new Date(iso); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+  function acc(id) { return S.accounts.find(function (a) { return a.id === id; }); }
+  function avatar(a, big) {
+    var n = NETS[a.net] || { s: '?', c: '' };
+    return '<span class="av"' + (big ? ' style="width:34px;height:34px"' : '') + '>' + (a.avatar ? '<img src="' + esc(a.avatar) + '" alt="">' : esc((a.name || a.handle || '?').replace('@', '').charAt(0).toUpperCase())) + '<span class="net ' + n.c + '" aria-hidden="true">' + n.s.charAt(0) + '</span></span>';
+  }
+
+  /* ---------- motor (API) ---------- */
+  function api(path, opt) {
+    opt = opt || {};
+    opt.headers = Object.assign({ 'Content-Type': 'application/json' }, S.apiKey ? { Authorization: 'Bearer ' + S.apiKey } : {}, opt.headers || {});
+    return fetch(S.api.replace(/\/$/, '') + path, opt).then(function (r) { if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.status); }); return r.json(); });
+  }
+  function checkEngine() {
+    if (!S.api) { engineOnline = false; renderSide(); return; }
+    api('/health').then(function () { engineOnline = true; return api('/accounts'); }).then(function (list) {
+      if (Array.isArray(list)) { S.accounts = list; save(); }
+      return api('/posts');
+    }).then(function (posts) { if (Array.isArray(posts)) { S.posts = posts; save(); } route(); }).catch(function () { engineOnline = false; renderSide(); });
+  }
+
+  /* ---------- barra lateral ---------- */
+  function renderSide() {
+    var c = $('#sideConns');
+    c.innerHTML = S.accounts.length ? S.accounts.map(function (a) { return '<div class="conn">' + avatar(a) + '<span>' + esc(a.handle || a.name) + '</span></div>'; }).join('') : '<div class="empty-side">Nenhuma conta conectada. Clique em + para conectar quantas quiser.</div>';
+    $('#engine').innerHTML = '<b style="background:' + (engineOnline ? 'var(--ok)' : '#555') + '"></b>' + (engineOnline ? 'Motor ligado' : 'Motor desligado');
+    var today = new Date().toDateString();
+    var sent = function (net) { return S.posts.filter(function (p) { return p.status === 'publicado' && new Date(p.when || p.created).toDateString() === today && p.accounts.some(function (id) { var a = acc(id); return a && a.net === net; }); }).length; };
+    $('#quota').innerHTML = '<div class="small mut">Cotas de hoje</div>' + [['YouTube', sent('youtube'), 100], ['Instagram', sent('instagram'), 100], ['TikTok', sent('tiktok'), 15]].map(function (q) {
+      return '<div><div class="row"><span>' + q[0] + '</span><span>' + q[1] + ' / ' + q[2] + (q[0] === 'TikTok' ? ' por conta' : '') + '</span></div><div class="bar"><i style="width:' + Math.min(100, q[1] / q[2] * 100) + '%"></i></div></div>';
+    }).join('');
+    document.querySelectorAll('.nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.r === curRoute()); });
+  }
+
+  /* ---------- rotas ---------- */
+  function curRoute() { return (location.hash || '#inicio').slice(1).split('?')[0] || 'inicio'; }
+  function route() {
+    renderSide();
+    var r = curRoute();
+    ({ inicio: renderHome, posts: renderPosts, calendario: renderCalendar, insights: renderInsights, conexoes: renderConnections, config: renderConfig }[r] || renderHome)();
+  }
+  window.addEventListener('hashchange', route);
+
+  function header(title, sub, right) {
+    return '<div class="head"><div><h1>' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (right || '<button class="btn pri" data-act="create">+ Criar post</button>') + '</div></div>';
+  }
+  function emptyBox(text, btn) { return '<div class="empty"><div class="eico"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11"/></svg></div><div>' + text + '</div>' + (btn || '') + '</div>'; }
+  function postRow(p) {
+    var as = p.accounts.map(acc).filter(Boolean);
+    var cls = { publicado: 'ok', erro: 'err', rascunho: '', programado: '', enviando: 'warn', manual: 'warn' }[p.status] || '';
+    return '<div class="post">' + (as[0] ? avatar(as[0]) : '<span class="av">?</span>') + '<div class="t"><div>' + esc(p.caption || p.video && p.video.name || 'Sem legenda') + '</div><div class="small mut">' + esc(as.map(function (a) { return a.handle; }).join(', ') || 'sem conta') + ' · ' + fmt(p.when) + '</div></div>' +
+      (p.link ? '<a class="small" href="' + esc(p.link) + '" target="_blank" rel="noopener">Abrir</a>' : '') + '<span class="pill ' + cls + '">' + esc(p.status) + '</span></div>';
+  }
+
+  function renderHome() {
+    var d = new Date();
+    var h = d.getHours();
+    var hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    var queue = S.posts.filter(function (p) { return p.status === 'programado'; }).sort(function (a, b) { return new Date(a.when) - new Date(b.when); });
+    var pub = S.posts.filter(function (p) { return p.status === 'publicado'; }).slice(-5).reverse();
+    var drafts = S.posts.filter(function (p) { return p.status === 'rascunho'; }).length;
+    var week = S.posts.filter(function (p) { return p.status === 'publicado' && (Date.now() - new Date(p.when || p.created)) < 7 * 864e5; }).length;
+    view.innerHTML = header(hi + ', João', d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })) +
+      '<div class="row3 rise"><div><span class="ring">' + week + '</span><div><div class="lbl">Sequência da semana</div><div class="small mut">' + (week ? week + ' posts nesta semana' : 'Um post nesta semana começa a sequência') + '</div></div></div>' +
+      '<div><span class="ring">' + S.accounts.length + '</span><div><div class="lbl">Canais</div><div class="small mut">' + (S.accounts.length ? 'Conectados · <a href="#conexoes" style="text-decoration:underline">adicionar mais</a>' : '<a href="#conexoes" style="text-decoration:underline">Conectar a primeira conta</a>') + '</div></div></div>' +
+      '<div><span class="ring">' + drafts + '</span><div><div class="lbl">Rascunhos</div><div class="small mut">' + (drafts ? 'Esperando você' : 'Nada esperando') + '</div></div></div></div>' +
+      '<div><div class="small mut" style="margin-bottom:8px"><b style="color:var(--txt)">Esta semana</b></div><div class="grid3">' +
+      [['Posts', week], ['Visualizações', 0], ['Engajamento', 0]].map(function (s) { return '<div class="box stat rise"><div class="small mut">' + s[0] + '</div><div class="v">' + s[1] + '</div><div class="small mut">sem mudança</div></div>'; }).join('') + '</div></div>' +
+      '<div class="two"><div><div class="ttl">A seguir · ' + queue.length + ' agendados</div><div class="box">' + (queue.length ? queue.slice(0, 6).map(postRow).join('') : emptyBox('Nenhum post agendado ainda.', '<button class="btn" data-act="create">+ Criar post</button>')) + '</div></div>' +
+      '<div><div class="ttl">Publicados recentemente <a href="#posts">Ver todos</a></div><div class="box">' + (pub.length ? pub.map(postRow).join('') : emptyBox('Seus posts publicados aparecem aqui.')) + '</div></div></div>' +
+      '<div><div class="ttl">Atalhos</div><div class="short">' +
+      '<button data-act="create"><span>+</span><span><b>Criar post</b><br><span class="small mut">legenda, mídia, agendamento</span></span></button>' +
+      '<button data-go="calendario"><span>▦</span><span><b>Calendário</b><br><span class="small mut">o que está agendado</span></span></button>' +
+      '<button data-go="posts"><span>▤</span><span><b>Rascunhos</b><br><span class="small mut">termine depois</span></span></button>' +
+      '<button data-go="conexoes"><span>◎</span><span><b>Conexões</b><br><span class="small mut">contas sem limite</span></span></button></div></div>';
+  }
+
+  var postTab = 'programado', postView = 'lista';
+  function renderPosts() {
+    var tabs = [['publicado', 'Publicado'], ['programado', 'Fila'], ['rascunho', 'Rascunhos'], ['erro', 'Erros']];
+    var list = S.posts.filter(function (p) { return p.status === postTab || (postTab === 'programado' && (p.status === 'enviando' || p.status === 'manual')); });
+    view.innerHTML = header('Publicações', '', '<div class="seg"><button class="' + (postView === 'lista' ? 'on' : '') + '" data-pv="lista">Lista</button><button class="' + (postView === 'cal' ? 'on' : '') + '" data-pv="cal">Calendário</button></div><button class="btn" data-act="csv">Exportar CSV</button><button class="btn pri" data-act="create">+ Nova publicação</button>') +
+      (postView === 'cal' ? calendarHtml() :
+        '<div class="tabs">' + tabs.map(function (t) { var n = S.posts.filter(function (p) { return p.status === t[0]; }).length; return '<button class="' + (postTab === t[0] ? 'on' : '') + '" data-pt="' + t[0] + '">' + t[1] + ' <span class="mut">' + n + '</span></button>'; }).join('') + '</div>' +
+        '<div class="box">' + (list.length ? list.map(postRow).join('') : emptyBox('Nada aqui ainda.', '<button class="btn" data-act="create">+ Criar post</button>')) + '</div>');
+  }
+  function renderCalendar() { view.innerHTML = header('Calendário', 'Semana atual') + calendarHtml(); }
+  function calendarHtml() {
+    var start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    var days = []; for (var i = 0; i < 7; i++) { var d = new Date(start); d.setDate(start.getDate() + i); days.push(d); }
+    var hours = []; for (var h = 0; h < 24; h++) hours.push(h);
+    var html = '<div class="cal"><div class="h"></div>' + days.map(function (d) { return '<div class="h' + (d.toDateString() === new Date().toDateString() ? ' today' : '') + '">' + d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' }) + '</div>'; }).join('');
+    hours.forEach(function (h) {
+      html += '<div>' + String(h).padStart(2, '0') + ':00</div>';
+      days.forEach(function (d) {
+        var ps = S.posts.filter(function (p) { if (!p.when) return false; var w = new Date(p.when); return w.toDateString() === d.toDateString() && w.getHours() === h; });
+        html += '<div class="' + (d.toDateString() === new Date().toDateString() ? 'today' : '') + '">' + ps.map(function (p) { var a = acc(p.accounts[0]); return '<span class="chip">' + esc((a ? NETS[a.net].s + ' · ' : '') + (p.caption || 'post')) + '</span>'; }).join('') + '</div>';
+      });
+    });
+    return html + '</div>';
+  }
+  function renderInsights() {
+    var pub = S.posts.filter(function (p) { return p.status === 'publicado'; });
+    var sum = function (k) { return pub.reduce(function (s, p) { return s + ((p.metrics || {})[k] || 0); }, 0); };
+    view.innerHTML = header('Insights', 'Tudo liberado, sem plano') + '<div class="grid3">' +
+      [['Postagens', pub.length], ['Visualizações', sum('views')], ['Alcance', sum('reach')], ['Reações', sum('likes')], ['Comentários', sum('comments')], ['Compartilhamentos', sum('shares')]].map(function (s) { return '<div class="box stat"><div class="small mut">' + s[0] + '</div><div class="v">' + s[1] + '</div></div>'; }).join('') +
+      '</div><p class="note">As métricas chegam pelo motor, que lê cada post publicado nas redes.</p>';
+  }
+  function renderConnections() {
+    view.innerHTML = header('Conexões', S.accounts.length + (S.accounts.length === 1 ? ' conta conectada' : ' contas conectadas') + ' · sem limite de contas', '<span></span>') +
+      '<div class="nets">' + Object.keys(NETS).map(function (k) { return '<button data-connect="' + k + '"><span class="av"><span class="net ' + NETS[k].c + '" style="position:static;width:24px;height:24px;font-size:10px;border:0">' + NETS[k].s + '</span></span><span><b>+ ' + NETS[k].n + '</b><br><span class="small mut">' + { tiktok: 'Login oficial do TikTok', instagram: 'Conta profissional, via Instagram', youtube: 'Login do Google do canal' }[k] + '</span></span></button>'; }).join('') + '</div>' +
+      (S.accounts.length ? '<div class="cards">' + S.accounts.map(function (a) { return '<div class="box acc rise"><div style="display:flex;gap:12px;align-items:center">' + avatar(a, true) + '<div><b>' + esc(a.handle) + '</b><div class="small mut">' + NETS[a.net].n + (a.name ? ' · ' + esc(a.name) : '') + '</div></div></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="pill ok">Conectada</span><button class="btn" data-disc="' + a.id + '">Desconectar</button></div></div>'; }).join('') + '</div>'
+        : '<div class="box">' + emptyBox('Nenhuma conta conectada. Escolha uma rede acima.') + '</div>');
+  }
+  function renderConfig() {
+    view.innerHTML = header('Configurações', '', '<span></span>') +
+      '<div class="box" style="padding:16px;display:flex;flex-direction:column;gap:12px;max-width:620px"><b>Motor do JZ Hub</b>' +
+      '<label class="field">Endereço do motor<input id="cfgApi" placeholder="https://jzhub-motor.SEU-USUARIO.workers.dev" value="' + esc(S.api) + '"></label>' +
+      '<label class="field">Chave de acesso do motor<input id="cfgKey" type="password" autocomplete="off" value="' + esc(S.apiKey) + '"></label>' +
+      '<div style="display:flex;gap:8px"><button class="btn pri" data-act="savecfg">Salvar</button><span class="small mut" style="align-self:center">' + (engineOnline ? 'Motor ligado' : 'Motor desligado') + '</span></div>' +
+      '<p class="note">Os dados das telas ficam guardados neste navegador. Contas, chaves e envios às redes ficam no motor.</p></div>';
+  }
+
+  /* ---------- conectar conta ---------- */
+  function connect(net) {
+    if (S.api && engineOnline) { location.href = S.api.replace(/\/$/, '') + '/auth/' + net + '/start?back=' + encodeURIComponent(location.origin + location.pathname + '#conexoes'); return; }
+    modal('<div class="mh"><b>Conectar ' + NETS[net].n + '</b><button class="btn" data-close>Fechar</button></div><div class="ml"><p>Para conectar contas, o <b>motor do JZ Hub</b> precisa estar ligado. É ele que faz o login oficial com o ' + NETS[net].n + ' e guarda a chave de acesso com segurança.</p><p class="note">Assim que o motor estiver no ar, este botão abre a tela oficial de login da rede e a conta aparece aqui como conectada.</p><a class="btn pri" href="#config" data-close>Configurar o motor</a></div>', 520);
+  }
+
+  /* ---------- criar post ---------- */
+  var draft;
+  function newDraft() { return { id: uid(), accounts: [], caption: '', video: null, opts: { tiktok: { privacy: null, comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false }, instagram: { collab: '', feed: true, cover: '' }, youtube: { title: '', visibility: 'public' } }, when: '', step: 1, preview: 'tiktok' }; }
+  function openCreate() { draft = newDraft(); renderCreate(); }
+  function nets() { var s = {}; draft.accounts.forEach(function (id) { var a = acc(id); if (a) s[a.net] = true; }); return s; }
+  function renderCreate() {
+    var n = nets();
+    var tt = draft.opts.tiktok, branded = tt.commercial && tt.branded;
+    var needPriv = n.tiktok && !tt.privacy;
+    var needComm = n.tiktok && tt.commercial && !tt.yourBrand && !tt.branded;
+    var canGo = draft.accounts.length && (draft.video || draft.caption);
+    var body1 = '<div><div class="small mut" style="margin-bottom:8px">Contas · ' + draft.accounts.length + ' selecionadas</div>' +
+      (S.accounts.length ? '<div class="pick">' + S.accounts.map(function (a) { return '<button class="' + (draft.accounts.indexOf(a.id) > -1 ? 'on' : '') + '" data-pick="' + a.id + '" title="' + esc(a.handle) + '" aria-pressed="' + (draft.accounts.indexOf(a.id) > -1) + '">' + avatar(a, true) + '</button>'; }).join('') + '</div>'
+        : '<div class="warnbox">Nenhuma conta conectada. <a href="#conexoes" data-close style="text-decoration:underline">Conecte uma conta</a> para escolher aqui.</div>') + '</div>' +
+      '<div class="cap"><textarea id="cap" placeholder="Insira as legendas das suas postagens...">' + esc(draft.caption) + '</textarea><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px">' +
+      '<div style="display:flex;gap:10px;align-items:center"><label class="media" title="Adicionar vídeo">+<input type="file" accept="video/*" id="vfile" hidden></label>' + (draft.video ? '<div class="small"><b>' + esc(draft.video.name) + '</b><br><span class="mut">' + (draft.video.size ? (draft.video.size / 1048576).toFixed(1) + ' MB · ' : '') + 'original, sem compressão</span></div>' : '<div class="small mut">Adicione o vídeo original</div>') + '</div>' +
+      '<span class="cnt">' + draft.caption.length + '/2200</span></div></div>' +
+      '<label class="field">Ou link do vídeo no Google Drive (o motor baixa o original na hora de postar)<input id="vlink" placeholder="https://drive.google.com/file/d/..." value="' + esc(draft.video && draft.video.url || '') + '"></label>';
+    var body2 = '';
+    if (n.tiktok) {
+      body2 += '<div class="netbox"><h3><span class="net tt" style="position:static;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px">T</span>TikTok</h3>' +
+        draft.accounts.map(acc).filter(function (a) { return a && a.net === 'tiktok'; }).map(function (a) { return '<div style="display:flex;gap:10px;align-items:center">' + avatar(a) + '<div class="small"><b>' + esc(a.name || a.handle) + '</b><div class="mut">Postando como ' + esc(a.handle) + (a.maxDuration ? ' · vídeo de até ' + Math.round(a.maxDuration / 60) + ' min' : '') + '</div></div></div>'; }).join('') +
+        '<div class="field">Quem pode ver este vídeo *<div class="opts" role="radiogroup">' + PRIV.map(function (p) { var dis = branded && p[0] === 'SELF_ONLY'; return '<button class="opt' + (tt.privacy === p[0] ? ' on' : '') + '" role="radio" aria-checked="' + (tt.privacy === p[0]) + '" data-priv="' + p[0] + '"' + (dis ? ' disabled' : '') + '>' + p[1] + '</button>'; }).join('') + '</div>' + (needPriv ? '<span style="color:var(--warn)">Escolha quem pode ver. Nada vem marcado por padrão.</span>' : '') + '</div>' +
+        '<div class="field">Permitir que outras pessoas<div class="opts">' + [['comment', 'Comentar'], ['duet', 'Fazer dueto'], ['stitch', 'Fazer costura']].map(function (x) { return '<button class="sw' + (tt[x[0]] ? ' on' : '') + '" role="switch" aria-checked="' + tt[x[0]] + '" data-tt="' + x[0] + '"><i></i>' + x[1] + '</button>'; }).join('') + '</div></div>' +
+        '<div class="field"><button class="sw' + (tt.commercial ? ' on' : '') + '" role="switch" aria-checked="' + tt.commercial + '" data-tt="commercial" style="align-self:flex-start"><i></i>Divulgar conteúdo comercial</button>' +
+        (tt.commercial ? '<label class="small" style="color:var(--txt)"><input type="checkbox" data-ttc="yourBrand"' + (tt.yourBrand ? ' checked' : '') + '> Sua marca — você promove a si mesmo ou seu negócio</label><label class="small" style="color:var(--txt)"><input type="checkbox" data-ttc="branded"' + (tt.branded ? ' checked' : '') + '> Conteúdo de marca — você promove outra marca ou um terceiro</label><span style="color:' + (needComm ? 'var(--warn)' : 'var(--mut)') + '">' + (needComm ? 'Escolha pelo menos uma opção.' : (tt.branded ? 'O vídeo será marcado como "Parceria paga".' : 'O vídeo será marcado como "Conteúdo promocional".')) + '</span>' : '') + '</div>' +
+        '<p class="note" style="margin:0">' + (branded ? 'Ao postar, você concorda com a Política de Conteúdo de Marca e com a Confirmação de Uso de Música do TikTok.' : 'Ao postar, você concorda com a Confirmação de Uso de Música do TikTok.') + ' Depois de publicado, o vídeo pode levar alguns minutos para aparecer no perfil.</p></div>';
+    }
+    if (n.instagram) {
+      body2 += '<div class="netbox"><h3><span class="net ig" style="position:static;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px">I</span>Instagram</h3><label class="field">Colaboradoras (até 3, separadas por vírgula)<input id="igcollab" placeholder="@colaboradora" value="' + esc(draft.opts.instagram.collab) + '"></label><label class="field">Capa (link da imagem)<input id="igcover" placeholder="https://..." value="' + esc(draft.opts.instagram.cover) + '"></label><button class="sw' + (draft.opts.instagram.feed ? ' on' : '') + '" data-igfeed style="align-self:flex-start"><i></i>Compartilhar no feed</button></div>';
+    }
+    if (n.youtube) {
+      body2 += '<div class="netbox"><h3><span class="net yt" style="position:static;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px">Y</span>YouTube</h3><label class="field">Título<input id="yttitle" maxlength="100" placeholder="Título do Short" value="' + esc(draft.opts.youtube.title) + '"></label><label class="field">Visibilidade<select id="ytvis"><option value="public"' + (draft.opts.youtube.visibility === 'public' ? ' selected' : '') + '>Público</option><option value="unlisted"' + (draft.opts.youtube.visibility === 'unlisted' ? ' selected' : '') + '>Não listado</option><option value="private"' + (draft.opts.youtube.visibility === 'private' ? ' selected' : '') + '>Privado</option></select></label></div>';
+    }
+    body2 += '<div class="netbox"><h3>Quando publicar</h3><label class="field">Data e hora (deixe vazio para publicar agora)<input type="datetime-local" id="when" value="' + esc(draft.when) + '"></label></div>';
+    var pv = draft.preview, pa = draft.accounts.map(acc).filter(function (a) { return a && a.net === pv; })[0];
+    var right = '<div class="small mut">Prévia</div><div class="seg">' + Object.keys(NETS).map(function (k) { return '<button class="' + (pv === k ? 'on' : '') + '" data-pvw="' + k + '">' + NETS[k].n + '</button>'; }).join('') + '</div>' +
+      '<div class="phone">' + (draft.video && draft.video.local ? '<video src="' + draft.video.local + '" muted loop autoplay playsinline></video>' : '<div class="ph">' + NETS[pv].n + '</div>') + '<div class="ov2"><b>' + esc(pa ? pa.handle : 'Sua conta') + '</b><br>' + esc(draft.caption || 'Sua legenda aparece aqui') + '</div></div>';
+    var blocked = draft.step === 2 && (needPriv || needComm);
+    modal('<div class="mh"><div style="display:flex;gap:10px;align-items:center"><b>Criar postagem</b><div class="seg"><button class="' + (draft.step === 1 ? 'on' : '') + '" data-step="1">1 · Conteúdo</button><button class="' + (draft.step === 2 ? 'on' : '') + '" data-step="2"' + (canGo ? '' : ' disabled') + '>2 · Opções e horário</button></div></div><button class="btn" data-close aria-label="Fechar">✕</button></div>' +
+      '<div class="mb"><div class="ml">' + (draft.step === 1 ? body1 : body2) + '</div><div class="mr">' + right + '</div></div>' +
+      '<div class="mf"><button class="btn" data-act="savedraft">Salvar rascunho</button><div style="display:flex;gap:8px">' + (draft.step === 2 ? '<button class="btn" data-step="1">Voltar</button>' : '') +
+      '<button class="btn pri" data-act="' + (draft.step === 1 ? 'next' : 'schedule') + '"' + ((draft.step === 1 ? !canGo : blocked) ? ' disabled' : '') + '>' + (draft.step === 1 ? 'Continuar' : (needPriv ? 'Escolha a privacidade do TikTok' : (draft.when ? 'Agendar post' : 'Publicar agora'))) + '</button></div></div>', 1040, true);
+    var cap = $('#cap'); if (cap) cap.addEventListener('input', function () { draft.caption = cap.value; $('.cnt').textContent = cap.value.length + '/2200'; var o = $('.ov2'); if (o) o.lastChild.textContent = cap.value || 'Sua legenda aparece aqui'; });
+    var vf = $('#vfile'); if (vf) vf.addEventListener('change', function () { var f = vf.files[0]; if (!f) return; draft.video = { name: f.name, size: f.size, local: URL.createObjectURL(f) }; renderCreate(); });
+    var vl = $('#vlink'); if (vl) vl.addEventListener('change', function () { var u = vl.value.trim(); if (u) draft.video = Object.assign(draft.video || { name: 'Vídeo do Drive' }, { url: u }); renderCreate(); });
+    ['igcollab', 'igcover', 'yttitle', 'ytvis', 'when'].forEach(function (id) { var el = $('#' + id); if (!el) return; el.addEventListener('change', function () { if (id === 'igcollab') draft.opts.instagram.collab = el.value; if (id === 'igcover') draft.opts.instagram.cover = el.value; if (id === 'yttitle') draft.opts.youtube.title = el.value; if (id === 'ytvis') draft.opts.youtube.visibility = el.value; if (id === 'when') { draft.when = el.value; renderCreate(); } }); });
+  }
+  function finishPost(status) {
+    var collab = draft.opts.instagram.collab.split(',').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+    var p = { id: draft.id, accounts: draft.accounts.slice(), caption: draft.caption, video: draft.video ? { name: draft.video.name, size: draft.video.size, url: draft.video.url || '' } : null, opts: JSON.parse(JSON.stringify(draft.opts)), when: draft.when ? new Date(draft.when).toISOString() : null, status: status, created: new Date().toISOString() };
+    p.opts.instagram.collab = collab;
+    if (status !== 'rascunho' && S.api && engineOnline) {
+      api('/posts', { method: 'POST', body: JSON.stringify(p) }).then(function (r) { Object.assign(p, r || {}); S.posts.push(p); save(); toast(p.when ? 'Post agendado' : 'Enviando post'); closeModal(); route(); }).catch(function (e) { toast('Erro no motor: ' + e.message); });
+      return;
+    }
+    S.posts.push(p); save(); closeModal(); route();
+    toast(status === 'rascunho' ? 'Rascunho salvo' : 'Post na fila. Ele sai quando o motor estiver ligado.');
+  }
+
+  /* ---------- modal ---------- */
+  function modal(html, w) { layer.innerHTML = '<div class="ov" data-ovl><div class="modal" role="dialog" aria-modal="true" style="width:min(' + (w || 900) + 'px,100%)">' + html + '</div></div>'; }
+  function closeModal() { layer.innerHTML = ''; }
+
+  /* ---------- cliques ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('button,a,[data-ovl]'); if (!t) return;
+    if (t.hasAttribute('data-ovl') && e.target === t) { closeModal(); return; }
+    var d = t.dataset;
+    if (d.close !== undefined && t.tagName === 'BUTTON') { closeModal(); return; }
+    if (d.close !== undefined) closeModal();
+    if (d.act === 'create') return openCreate();
+    if (d.act === 'connect') { location.hash = '#conexoes'; return; }
+    if (d.go) { location.hash = '#' + d.go; return; }
+    if (d.connect) return connect(d.connect);
+    if (d.disc) { if (S.api && engineOnline) api('/accounts/' + d.disc, { method: 'DELETE' }).catch(function () {}); S.accounts = S.accounts.filter(function (a) { return a.id !== d.disc; }); save(); route(); toast('Conta desconectada'); return; }
+    if (d.pt) { postTab = d.pt; return renderPosts(); }
+    if (d.pv) { postView = d.pv; return renderPosts(); }
+    if (d.act === 'csv') { var rows = [['data', 'status', 'contas', 'legenda', 'link']].concat(S.posts.map(function (p) { return [p.when || p.created, p.status, p.accounts.map(function (id) { var a = acc(id); return a ? a.handle : id; }).join(' '), (p.caption || '').replace(/\n/g, ' '), p.link || '']; })); var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n'); var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'jzhub-publicacoes.csv'; a.click(); return; }
+    if (d.act === 'savecfg') { S.api = $('#cfgApi').value.trim(); S.apiKey = $('#cfgKey').value.trim(); save(); toast('Configuração salva'); checkEngine(); return renderConfig(); }
+    if (!draft) return;
+    if (d.pick) { var i = draft.accounts.indexOf(d.pick); if (i > -1) draft.accounts.splice(i, 1); else draft.accounts.push(d.pick); var a2 = acc(d.pick); if (a2 && i === -1) draft.preview = a2.net; return renderCreate(); }
+    if (d.step) { if (t.disabled) return; draft.step = +d.step; return renderCreate(); }
+    if (d.pvw) { draft.preview = d.pvw; return renderCreate(); }
+    if (d.priv) { if (t.disabled) return; draft.opts.tiktok.privacy = d.priv; return renderCreate(); }
+    if (d.tt) { var o = draft.opts.tiktok; o[d.tt] = !o[d.tt]; if (d.tt === 'commercial' && !o.commercial) { o.yourBrand = false; o.branded = false; } return renderCreate(); }
+    if (d.igfeed !== undefined) { draft.opts.instagram.feed = !draft.opts.instagram.feed; return renderCreate(); }
+    if (d.act === 'next') { draft.step = 2; return renderCreate(); }
+    if (d.act === 'savedraft') return finishPost('rascunho');
+    if (d.act === 'schedule') { if (t.disabled) return; return finishPost('programado'); }
+  });
+  document.addEventListener('change', function (e) {
+    var c = e.target.closest('[data-ttc]'); if (!c || !draft) return;
+    var o = draft.opts.tiktok; o[c.dataset.ttc] = c.checked;
+    if (c.dataset.ttc === 'branded' && c.checked && o.privacy === 'SELF_ONLY') o.privacy = null;
+    renderCreate();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && layer.innerHTML) closeModal(); });
+
+  route();
+  checkEngine();
+})();
