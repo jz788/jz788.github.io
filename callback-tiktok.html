@@ -16,7 +16,7 @@
 <script>
 (function () {
   // Recebe o retorno do login oficial (TikTok, Instagram ou YouTube) e repassa
-  // para o JZ Hub rodando neste computador. Nada é guardado nesta página.
+  // para o motor do JZ Hub (o endereço salvo em Configurações). Nada é guardado nesta página.
   var redes = ['tiktok', 'instagram', 'youtube'];
   var q = new URLSearchParams(location.search);
   var m = location.pathname.match(/callback-(tiktok|instagram|youtube)\.html$/);
@@ -26,7 +26,10 @@
   if (redes.indexOf(rede) === -1) { titulo.textContent = 'Rede não reconhecida'; texto.textContent = 'Volte ao JZ Hub e tente conectar de novo.'; return; }
   if (q.get('error')) { titulo.textContent = 'A conexão foi cancelada'; texto.textContent = 'Nenhuma conta foi conectada. Volte ao JZ Hub e tente de novo.'; return; }
   if (!q.get('code') || !q.get('state')) { titulo.textContent = 'Retorno incompleto'; texto.textContent = 'Volte ao JZ Hub e tente conectar de novo.'; return; }
-  var destino = new URL('http://localhost:8787/callback/' + rede);
+  var api = '';
+  try { api = (JSON.parse(localStorage.getItem('jzhub.v1')) || {}).api || ''; } catch (e) {}
+  if (!/^https:\/\//.test(api)) { titulo.textContent = 'Motor não configurado'; texto.textContent = 'Abra o JZ Hub, vá em Configurações e salve o endereço do motor.'; return; }
+  var destino = new URL(api.replace(/\/$/, '') + '/callback/' + rede);
   destino.searchParams.set('code', q.get('code'));
   destino.searchParams.set('state', q.get('state'));
   if (q.get('scopes')) destino.searchParams.set('scopes', q.get('scopes'));
