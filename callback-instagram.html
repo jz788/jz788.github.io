@@ -28,6 +28,7 @@
   if (!q.get('code') || !q.get('state')) { titulo.textContent = 'Retorno incompleto'; texto.textContent = 'Volte ao JZ Hub e tente conectar de novo.'; return; }
   var api = '';
   try { api = (JSON.parse(localStorage.getItem('jzhub.v1')) || {}).api || ''; } catch (e) {}
+  if (!api) api = 'https://jzhub-motor.joaope788.workers.dev';
   if (!/^https:\/\//.test(api)) { titulo.textContent = 'Motor não configurado'; texto.textContent = 'Abra o JZ Hub, vá em Configurações e salve o endereço do motor.'; return; }
   var destino = new URL(api.replace(/\/$/, '') + '/callback/' + rede);
   destino.searchParams.set('code', q.get('code'));
