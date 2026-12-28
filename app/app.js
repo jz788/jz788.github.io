@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var KEY = 'jzhub.v1';
+  var MOTOR = 'https://jzhub-motor.joaope788.workers.dev';
   var NETS = { tiktok: { s: 'TT', n: 'TikTok', c: 'tt' }, instagram: { s: 'IG', n: 'Instagram', c: 'ig' }, youtube: { s: 'YT', n: 'YouTube', c: 'yt' } };
   var PRIV = [['PUBLIC_TO_EVERYONE', 'Todos'], ['MUTUAL_FOLLOW_FRIENDS', 'Amigos'], ['FOLLOWER_OF_CREATOR', 'Seguidores'], ['SELF_ONLY', 'Só eu']];
   var S = load();
@@ -12,8 +13,8 @@
   var layer = document.getElementById('layer');
 
   function load() {
-    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.accounts) return s; } catch (e) {}
-    return { api: '', apiKey: '', accounts: [], posts: [] };
+    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.accounts) { if (!s.api) s.api = MOTOR; return s; } } catch (e) {}
+    return { api: MOTOR, apiKey: '', accounts: [], posts: [] };
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -33,10 +34,10 @@
   function api(path, opt) {
     opt = opt || {};
     opt.headers = Object.assign({ 'Content-Type': 'application/json' }, S.apiKey ? { Authorization: 'Bearer ' + S.apiKey } : {}, opt.headers || {});
-    return fetch(S.api.replace(/\/$/, '') + path, opt).then(function (r) { return r.text().then(function (t) { var d = null; try { d = JSON.parse(t); } catch (e) {} if (!r.ok) throw new Error((d && d.erro) || t || ('erro ' + r.status)); return d; }); });
+    return fetch(S.api.replace(/\/$/, '') + path, opt).then(function (r) { return r.text().then(function (t) { var d = null; try { d = JSON.parse(t); } catch (e) {} if (r.status === 401 && S.apiKey && path !== '/logout') { S.apiKey = ''; save(); setTimeout(route, 0); } if (!r.ok) throw new Error((d && d.erro) || t || ('erro ' + r.status)); return d; }); });
   }
   function checkEngine() {
-    if (!S.api) { engineOnline = false; renderSide(); return; }
+    if (!S.api || !S.apiKey) { engineOnline = false; if (S.apiKey) renderSide(); return; }
     api('/health').then(function () { engineOnline = true; return api('/accounts'); }).then(function (list) {
       if (Array.isArray(list)) { S.accounts = list; save(); }
       return api('/posts');
@@ -59,12 +60,22 @@
   /* ---------- rotas ---------- */
   function curRoute() { return (location.hash || '#inicio').slice(1).split('?')[0] || 'inicio'; }
   function route() {
+    document.body.classList.remove('menu');
+    if (!S.apiKey) { document.body.classList.add('nolog'); return renderLogin(); }
+    document.body.classList.remove('nolog');
     renderSide();
     var r = curRoute();
     ({ inicio: renderHome, posts: renderPosts, calendario: renderCalendar, insights: renderInsights, conexoes: renderConnections, config: renderConfig }[r] || renderHome)();
   }
   window.addEventListener('hashchange', route);
 
+  var loginErr = '';
+  function renderLogin() {
+    view.innerHTML = '<div class="login rise"><div class="lg-logo">JZ<span>Hub</span><i></i></div><h1>Boas-vindas ao JZ Hub</h1><p class="mut">Entre com a sua conta do Google</p>' +
+      (loginErr ? '<div class="warnbox">' + esc(loginErr) + '</div>' : '') +
+      '<button class="btn pri block" data-act="login"><svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true"><path fill="#000" d="M17.6 9.2c0-.6-.1-1.2-.2-1.7H9v3.3h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.5z"/><path fill="#000" d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.2c-.8.5-1.8.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H.9v2.3A9 9 0 0 0 9 18z"/><path fill="#000" d="M3.9 10.7a5.4 5.4 0 0 1 0-3.4V5H.9a9 9 0 0 0 0 8z"/><path fill="#000" d="M9 3.6c1.3 0 2.5.5 3.4 1.3L15 2.3A9 9 0 0 0 .9 5l3 2.3C4.6 5.2 6.6 3.6 9 3.6z"/></svg>Continuar com Google</button>' +
+      '<p class="small mut">Só a conta dona do JZ Hub consegue entrar. Funciona igual no computador e no celular.</p></div>';
+  }
   function header(title, sub, right) {
     return '<div class="head"><div><h1>' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (right || '<button class="btn pri" data-act="create">+ Criar post</button>') + '</div></div>';
   }
@@ -226,7 +237,7 @@
     var right = '<div class="small mut">Prévia</div><div class="seg">' + Object.keys(NETS).map(function (k) { return '<button class="' + (pv === k ? 'on' : '') + '" data-pvw="' + k + '">' + NETS[k].n + '</button>'; }).join('') + '</div>' +
       '<div class="phone">' + (draft.video && draft.video.local ? '<video src="' + draft.video.local + '" muted loop autoplay playsinline></video>' : '<div class="ph">' + NETS[pv].n + '</div>') + '<div class="ov2"><b>' + esc(pa ? pa.handle : 'Sua conta') + '</b><br>' + esc(draft.caption || 'Sua legenda aparece aqui') + '</div></div>';
     var blocked = draft.step === 2 && (needPriv || needComm);
-    modal('<div class="mh"><div style="display:flex;gap:10px;align-items:center"><b>Criar postagem</b><div class="seg"><button class="' + (draft.step === 1 ? 'on' : '') + '" data-step="1">1 · Conteúdo</button><button class="' + (draft.step === 2 ? 'on' : '') + '" data-step="2"' + (canGo ? '' : ' disabled') + '>2 · Opções e horário</button></div></div><button class="btn" data-close aria-label="Fechar">✕</button></div>' +
+    modal('<div class="mh"><div style="display:flex;gap:10px;align-items:center"><b>Criar postagem</b><div class="seg"><button class="' + (draft.step === 1 ? 'on' : '') + '" data-step="1">1 · Conteúdo</button><button class="' + (draft.step === 2 ? 'on' : '') + '" data-step="2"' + (canGo ? '' : ' disabled') + '>2 · Opções e horário</button></div></div><div style="display:flex;gap:6px"><button class="btn mob" data-act="pvtoggle" aria-label="Prévia">👁</button><button class="btn" data-close aria-label="Fechar">✕</button></div></div>' +
       '<div class="mb"><div class="ml">' + (draft.step === 1 ? body1 : body2) + '</div><div class="mr">' + right + '</div></div>' +
       '<div class="mf"><button class="btn" data-act="savedraft">Salvar rascunho</button><div style="display:flex;gap:8px">' + (draft.step === 2 ? '<button class="btn" data-step="1">Voltar</button>' : '') +
       '<button class="btn pri" data-act="' + (draft.step === 1 ? 'next' : 'schedule') + '"' + ((draft.step === 1 ? !canGo : blocked) ? ' disabled' : '') + '>' + (draft.step === 1 ? 'Continuar' : (needPriv ? 'Escolha a privacidade do TikTok' : (draft.when ? 'Agendar post' : 'Publicar agora'))) + '</button></div></div>', 1040, true);
@@ -298,10 +309,15 @@
     var t = e.target.closest('button,a,[data-ovl]'); if (!t) return;
     if (t.hasAttribute('data-ovl') && e.target === t) { closeModal(); return; }
     var d = t.dataset;
+    if (t.tagName === 'A' && t.closest('.side')) document.body.classList.remove('menu');
     if (d.close !== undefined && t.tagName === 'BUTTON') { closeModal(); return; }
     if (d.close !== undefined) closeModal();
-    if (d.act === 'create') return openCreate();
-    if (d.act === 'connect') { location.hash = '#conexoes'; return; }
+    if (d.act === 'login') { t.disabled = true; loginErr = ''; fetch((S.api || MOTOR).replace(/\/$/, '') + '/login/start', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (r) { if (!r.url) throw new Error(r.erro || 'Motor fora do ar'); location.href = r.url; }).catch(function (e) { loginErr = 'Não foi possível abrir o login: ' + e.message; route(); }); return; }
+    if (d.act === 'logout') { var k = S.apiKey; api('/logout', { method: 'POST' }).catch(function () {}); S.apiKey = ''; S.accounts = []; S.posts = S.posts.filter(function (p) { return p.status === 'rascunho'; }); save(); route(); return k; }
+    if (d.act === 'menu') { document.body.classList.toggle('menu'); return; }
+    if (d.act === 'pvtoggle') { var md = $('.modal'); if (md) md.classList.toggle('pvon'); return; }
+    if (d.act === 'create') { document.body.classList.remove('menu'); return openCreate(); }
+    if (d.act === 'connect') { location.hash = '#conexoes'; document.body.classList.remove('menu'); return; }
     if (d.go) { location.hash = '#' + d.go; return; }
     if (d.connect) return connect(d.connect);
     if (d.disc) { if (S.api && engineOnline) api('/accounts/' + d.disc, { method: 'DELETE' }).catch(function () {}); S.accounts = S.accounts.filter(function (a) { return a.id !== d.disc; }); save(); route(); toast('Conta desconectada'); return; }
@@ -360,7 +376,10 @@
   function endIntro() { if (!intro) return; intro.remove(); intro = null; appEl.classList.add('enter'); setTimeout(function () { appEl.classList.remove('enter'); }, 1200); }
   if (intro) { intro.addEventListener('click', endIntro); intro.addEventListener('animationend', function (e) { if (e.animationName === 'introOut') endIntro(); }); }
   (function () {
+    var lm = location.hash.match(/^#login=([0-9a-f]{72})$/);
+    if (lm) { S.apiKey = lm[1]; if (!S.api) S.api = MOTOR; save(); history.replaceState(null, '', location.pathname + '#inicio'); setTimeout(function () { toast('Bem-vindo, João'); }, 3200); }
     var q = new URLSearchParams(location.search);
+    if (q.get('loginerro')) { loginErr = q.get('loginerro'); history.replaceState(null, '', location.pathname + '#inicio'); }
     if (q.get('ok')) setTimeout(function () { toast('Conta conectada: ' + q.get('ok')); }, 3200);
     if (q.get('erro')) { lastErr = q.get('erro'); setTimeout(function () { toast('Erro ao conectar. Veja o motivo em Conexões.'); }, 3200); }
     if (q.get('pend') === 'instagram') { igPend = true; setTimeout(function () { toast('Meta liberada. Falta informar as contas do Instagram.'); }, 3200); }
@@ -368,6 +387,7 @@
   })();
   route();
   checkEngine();
-  setInterval(function () { if (S.api && !layer.innerHTML && activeCount()) checkEngine(); }, 10000);
-  setInterval(function () { if (S.api && !layer.innerHTML) checkEngine(); }, 30000);
+  setInterval(function () { if (S.api && S.apiKey && !layer.innerHTML && activeCount()) checkEngine(); }, 10000);
+  setInterval(function () { if (S.api && S.apiKey && !layer.innerHTML) checkEngine(); }, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.apiKey) checkEngine(); });
 })();

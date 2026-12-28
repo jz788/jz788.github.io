@@ -118,7 +118,7 @@ button{cursor:pointer}
 .rise{animation:rise .35s ease-out both}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
-@media (max-width:900px){.side{display:none}.two,.grid3,.short,.nets{grid-template-columns:1fr}.row3{grid-template-columns:1fr}.row3>div+div{border-left:0;border-top:1px solid var(--line)}.mb{flex-direction:column;overflow:auto}.mr{width:auto;flex:none;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:900px){.two,.grid3,.nets{grid-template-columns:1fr}.short{grid-template-columns:1fr 1fr}.row3{grid-template-columns:1fr}.row3>div+div{border-left:0;border-top:1px solid var(--line)}.mb{flex-direction:column;overflow:auto}.mr{width:auto;flex:none;border-left:0;border-top:1px solid var(--line)}}
 
 .nav a:hover,.conn:hover{background:#140406}
 .short button,.nets button,.box,.stat{transition:border-color .2s,box-shadow .2s,transform .2s}
@@ -152,3 +152,42 @@ button{cursor:pointer}
 
 .btn.sure{background:var(--red);border-color:var(--red);color:#fff}
 details summary{list-style:revert}
+
+/* entrar */
+body.nolog .side,body.nolog .topbar,body.nolog .scrim{display:none!important}
+body.nolog .main{align-items:center;justify-content:center;min-height:100vh;padding-top:16px}
+.login{width:min(380px,100%);margin:auto;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:28px 22px;border:1px solid var(--line2);border-radius:14px;background:#070707}
+.login h1{margin:4px 0 0;font-size:22px}.login p{margin:0}
+.login .btn{height:44px;font-size:15px}
+.lg-logo{font-weight:800;font-size:30px;letter-spacing:-.5px;display:flex;align-items:center;gap:4px}.lg-logo span{color:#fff}.lg-logo i{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 12px var(--red)}
+/* celular (igual ao HubPost: barra no topo, menu por cima, criar em tela cheia) */
+.topbar,.scrim,.btn.mob{display:none}
+@media (max-width:900px){
+.topbar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:15;height:52px;padding:0 12px;padding-top:env(safe-area-inset-top);background:rgba(0,0,0,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar .brand{font-weight:700;flex:1;display:flex;align-items:center;gap:6px}
+.tb-btn{width:38px;height:38px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--txt);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1}
+.tb-btn.add{background:var(--red);border-color:var(--red);color:#000;font-weight:700}
+.app{display:block}
+.side{position:fixed;left:0;top:0;bottom:0;height:100%;width:min(290px,84vw);z-index:26;transform:translateX(-105%);transition:transform .25s ease;overflow:auto;padding-top:calc(14px + env(safe-area-inset-top));box-shadow:20px 0 60px rgba(0,0,0,.6)}
+.app.enter .side{animation:none}
+body.menu .side{transform:none}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:25;border:0;padding:0;width:100%;height:100%}
+body.menu .scrim{display:block}
+.main{padding:14px 12px 90px;gap:14px}
+.head h1{font-size:19px}
+.main>.head .btn.pri{display:none}
+.ov{padding:0;align-items:stretch}
+.modal{width:100%!important;max-height:none;height:100vh;height:100dvh;border-radius:0;border:0}
+.mh{padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));gap:8px}
+.mh .seg button{padding:6px 8px;font-size:12px}
+.mb{flex-direction:column;overflow:auto}
+.mr{display:none;width:auto;flex:none;border:0}
+.modal.pvon .mr{display:flex}.modal.pvon .ml{display:none}
+.btn.mob{display:inline-flex}
+.mf{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.cap textarea{min-height:150px;font-size:16px}
+input,select,textarea{font-size:16px}
+.post{flex-wrap:wrap}.post .t{flex:1 1 60%}
+.cal{overflow-x:auto}
+.toast{bottom:calc(18px + env(safe-area-inset-bottom));max-width:92vw;text-align:center}
+}
