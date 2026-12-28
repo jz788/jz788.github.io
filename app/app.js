@@ -69,21 +69,29 @@
     return '<div class="head"><div><h1>' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (right || '<button class="btn pri" data-act="create">+ Criar post</button>') + '</div></div>';
   }
   function emptyBox(text, btn) { return '<div class="empty"><div class="eico"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11"/></svg></div><div>' + text + '</div>' + (btn || '') + '</div>'; }
+  var ST = { fila: 'na fila', enviando: 'enviando', processando: 'processando na rede', publicado: 'publicado', erro: 'erro', programado: 'agendado', rascunho: 'rascunho' };
   function postRow(p) {
     var as = p.accounts.map(acc).filter(Boolean);
-    var cls = { publicado: 'ok', erro: 'err', rascunho: '', programado: '', enviando: 'warn', manual: 'warn' }[p.status] || '';
-    var errs = p.jobs ? Object.keys(p.jobs).filter(function (k) { return p.jobs[k].error; }).map(function (k) { var a = acc(k); return (a ? a.handle + ': ' : '') + p.jobs[k].error; }) : [];
-    var links = p.jobs ? Object.keys(p.jobs).filter(function (k) { return p.jobs[k].link; }).map(function (k) { var a = acc(k); return '<a class="small" style="text-decoration:underline" href="' + esc(p.jobs[k].link) + '" target="_blank" rel="noopener">' + esc(a ? a.handle : 'abrir') + '</a>'; }) : [];
-    return '<div class="post">' + (as[0] ? avatar(as[0]) : '<span class="av">?</span>') + '<div class="t"><div>' + esc(p.caption || p.video && p.video.name || 'Sem legenda') + '</div><div class="small mut">' + esc(as.map(function (a) { return a.handle; }).join(', ') || 'sem conta') + ' · ' + fmt(p.when) + '</div>' + (errs.length ? '<div class="small" style="color:#ff8a94;white-space:normal">' + esc(errs.join(' · ')) + '</div>' : '') + (links.length > 1 ? '<div style="display:flex;gap:8px">' + links.join('') + '</div>' : '') + '</div>' +
-      (p.link ? '<a class="small" href="' + esc(p.link) + '" target="_blank" rel="noopener">Abrir</a>' : '') + '<span class="pill ' + cls + '">' + esc(p.status) + '</span></div>';
+    var cls = { publicado: 'ok', erro: 'err', enviando: 'warn', programado: '', rascunho: '' }[p.status] || '';
+    var jobs = p.jobs ? Object.keys(p.jobs).map(function (k) {
+      var j = p.jobs[k], a = acc(k), pct = j.up && j.up.size ? Math.floor(j.up.off / j.up.size * 100) : null;
+      var txt = (a ? a.handle : 'conta') + ': ' + (ST[j.status] || j.status) + (j.status === 'enviando' && pct !== null ? ' ' + pct + '%' : '');
+      if (j.link) return '<a class="small" style="text-decoration:underline" href="' + esc(j.link) + '" target="_blank" rel="noopener">' + esc(txt) + ' ↗</a>';
+      return '<span class="small" style="color:' + (j.status === 'erro' ? '#ff8a94' : 'var(--mut)') + '">' + esc(txt) + (j.error ? ' · ' + esc(j.error) : '') + '</span>';
+    }) : [];
+    var when = p.when ? fmt(p.when) : (p.status === 'programado' ? 'agora' : fmt(p.created));
+    return '<div class="post">' + (as[0] ? avatar(as[0]) : '<span class="av">?</span>') + '<div class="t"><div>' + esc(p.caption || p.video && p.video.name || 'Sem legenda') + '</div><div class="small mut">' + esc(when) + '</div>' + (jobs.length ? '<div style="display:flex;flex-direction:column;gap:2px;white-space:normal">' + jobs.join('') + '</div>' : '') + '</div>' +
+      (p.status === 'erro' && p.jobs ? '<button class="btn" data-retry="' + esc(p.id) + '">Tentar de novo</button>' : '') + '<span class="pill ' + cls + '">' + esc(ST[p.status] || p.status) + '</span></div>';
   }
+  function activeCount() { return S.posts.filter(function (p) { return p.status === 'enviando' || (p.status === 'programado' && (!p.when || new Date(p.when) <= new Date())); }).length; }
 
   function renderHome() {
     var d = new Date();
     var h = d.getHours();
     var hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-    var queue = S.posts.filter(function (p) { return p.status === 'programado'; }).sort(function (a, b) { return new Date(a.when) - new Date(b.when); });
+    var queue = S.posts.filter(function (p) { return p.status === 'programado' || p.status === 'enviando'; }).sort(function (a, b) { return new Date(a.when) - new Date(b.when); });
     var pub = S.posts.filter(function (p) { return p.status === 'publicado'; }).slice(-5).reverse();
+    var errs = S.posts.filter(function (p) { return p.status === 'erro'; }).slice(-5).reverse();
     var drafts = S.posts.filter(function (p) { return p.status === 'rascunho'; }).length;
     var week = S.posts.filter(function (p) { return p.status === 'publicado' && (Date.now() - new Date(p.when || p.created)) < 7 * 864e5; }).length;
     view.innerHTML = header(hi + ', João', d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })) +
@@ -92,7 +100,8 @@
       '<div><span class="ring">' + drafts + '</span><div><div class="lbl">Rascunhos</div><div class="small mut">' + (drafts ? 'Esperando você' : 'Nada esperando') + '</div></div></div></div>' +
       '<div><div class="small mut" style="margin-bottom:8px"><b style="color:var(--txt)">Esta semana</b></div><div class="grid3">' +
       [['Posts', week], ['Visualizações', 0], ['Engajamento', 0]].map(function (s) { return '<div class="box stat rise"><div class="small mut">' + s[0] + '</div><div class="v">' + s[1] + '</div><div class="small mut">sem mudança</div></div>'; }).join('') + '</div></div>' +
-      '<div class="two"><div><div class="ttl">A seguir · ' + queue.length + ' agendados</div><div class="box">' + (queue.length ? queue.slice(0, 6).map(postRow).join('') : emptyBox('Nenhum post agendado ainda.', '<button class="btn" data-act="create">+ Criar post</button>')) + '</div></div>' +
+      (errs.length ? '<div><div class="ttl" style="color:#ff8a94">Com erro · ' + errs.length + ' <a href="#posts" data-pt="erro">Ver todos</a></div><div class="box" style="border-color:#5a1d22">' + errs.map(postRow).join('') + '</div></div>' : '') +
+      '<div class="two"><div><div class="ttl">A seguir · ' + queue.length + ' na fila</div><div class="box">' + (queue.length ? queue.slice(0, 6).map(postRow).join('') : emptyBox('Nenhum post agendado ainda.', '<button class="btn" data-act="create">+ Criar post</button>')) + '</div></div>' +
       '<div><div class="ttl">Publicados recentemente <a href="#posts">Ver todos</a></div><div class="box">' + (pub.length ? pub.map(postRow).join('') : emptyBox('Seus posts publicados aparecem aqui.')) + '</div></div></div>' +
       '<div><div class="ttl">Atalhos</div><div class="short">' +
       '<button data-act="create"><span>+</span><span><b>Criar post</b><br><span class="small mut">legenda, mídia, agendamento</span></span></button>' +
@@ -104,7 +113,7 @@
   var postTab = 'programado', postView = 'lista';
   function renderPosts() {
     var tabs = [['publicado', 'Publicado'], ['programado', 'Fila'], ['rascunho', 'Rascunhos'], ['erro', 'Erros']];
-    var list = S.posts.filter(function (p) { return p.status === postTab || (postTab === 'programado' && (p.status === 'enviando' || p.status === 'manual')); });
+    var list = S.posts.filter(function (p) { return p.status === postTab || (postTab === 'programado' && (p.status === 'enviando' || p.status === 'processando')); });
     view.innerHTML = header('Publicações', '', '<div class="seg"><button class="' + (postView === 'lista' ? 'on' : '') + '" data-pv="lista">Lista</button><button class="' + (postView === 'cal' ? 'on' : '') + '" data-pv="cal">Calendário</button></div><button class="btn" data-act="csv">Exportar CSV</button><button class="btn pri" data-act="create">+ Nova publicação</button>') +
       (postView === 'cal' ? calendarHtml() :
         '<div class="tabs">' + tabs.map(function (t) { var n = S.posts.filter(function (p) { return p.status === t[0]; }).length; return '<button class="' + (postTab === t[0] ? 'on' : '') + '" data-pt="' + t[0] + '">' + t[1] + ' <span class="mut">' + n + '</span></button>'; }).join('') + '</div>' +
@@ -213,7 +222,7 @@
     var p = { id: draft.id, accounts: draft.accounts.slice(), caption: draft.caption, video: draft.video ? { name: draft.video.name, size: draft.video.size, url: draft.video.url || '' } : null, opts: JSON.parse(JSON.stringify(draft.opts)), when: draft.when ? new Date(draft.when).toISOString() : null, status: status, created: new Date().toISOString() };
     p.opts.instagram.collab = collab;
     if (status !== 'rascunho' && S.api && engineOnline) {
-      api('/posts', { method: 'POST', body: JSON.stringify(p) }).then(function (r) { Object.assign(p, r || {}); S.posts.push(p); save(); toast(p.when ? 'Post agendado' : 'Enviando post'); closeModal(); route(); }).catch(function (e) { toast('Erro no motor: ' + e.message); });
+      api('/posts', { method: 'POST', body: JSON.stringify(p) }).then(function (r) { Object.assign(p, r || {}); S.posts.push(p); save(); toast(p.when ? 'Post agendado para ' + fmt(p.when) : 'Post na fila: começa a enviar em até 1 minuto'); closeModal(); postTab = 'programado'; postView = 'lista'; location.hash = '#posts'; route(); }).catch(function (e) { toast('Erro no motor: ' + e.message); });
       return;
     }
     S.posts.push(p); save(); closeModal(); route();
@@ -239,6 +248,7 @@
     if (d.pt) { postTab = d.pt; return renderPosts(); }
     if (d.pv) { postView = d.pv; return renderPosts(); }
     if (d.act === 'csv') { var rows = [['data', 'status', 'contas', 'legenda', 'link']].concat(S.posts.map(function (p) { return [p.when || p.created, p.status, p.accounts.map(function (id) { var a = acc(id); return a ? a.handle : id; }).join(' '), (p.caption || '').replace(/\n/g, ' '), p.link || '']; })); var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n'); var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'jzhub-publicacoes.csv'; a.click(); return; }
+    if (d.retry) { t.disabled = true; api('/posts/' + d.retry + '/retry', { method: 'POST' }).then(function () { toast('Vai tentar de novo em até 1 minuto'); checkEngine(); }).catch(function (e) { toast('Erro: ' + e.message); }); return; }
     if (d.act === 'igadd') {
       var v = ($('#igids') || {}).value || '';
       t.disabled = true;
@@ -291,5 +301,6 @@
   })();
   route();
   checkEngine();
+  setInterval(function () { if (S.api && !layer.innerHTML && activeCount()) checkEngine(); }, 10000);
   setInterval(function () { if (S.api && !layer.innerHTML) checkEngine(); }, 30000);
 })();
