@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Conectando conta — JZ Hub</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main class="conteudo" style="text-align:center;padding-top:96px">
+  <div class="logo" style="justify-content:center">JZ Hub<span class="ponto" aria-hidden="true"></span></div>
+  <h1 id="titulo" style="font-size:24px;margin:24px 0 8px">Conectando sua conta…</h1>
+  <p id="texto" style="color:#A1A1A1">Aguarde, estamos voltando para o JZ Hub.</p>
+</main>
+<script>
+(function () {
+  // Recebe o retorno do login oficial (TikTok, Instagram ou YouTube) e repassa
+  // para o JZ Hub rodando neste computador. Nada é guardado nesta página.
+  var redes = ['tiktok', 'instagram', 'youtube'];
+  var q = new URLSearchParams(location.search);
+  var m = location.pathname.match(/callback-(tiktok|instagram|youtube)\.html$/);
+  var rede = m ? m[1] : '';
+  var titulo = document.getElementById('titulo');
+  var texto = document.getElementById('texto');
+  if (redes.indexOf(rede) === -1) { titulo.textContent = 'Rede não reconhecida'; texto.textContent = 'Volte ao JZ Hub e tente conectar de novo.'; return; }
+  if (q.get('error')) { titulo.textContent = 'A conexão foi cancelada'; texto.textContent = 'Nenhuma conta foi conectada. Volte ao JZ Hub e tente de novo.'; return; }
+  if (!q.get('code') || !q.get('state')) { titulo.textContent = 'Retorno incompleto'; texto.textContent = 'Volte ao JZ Hub e tente conectar de novo.'; return; }
+  var destino = new URL('http://localhost:8787/callback/' + rede);
+  destino.searchParams.set('code', q.get('code'));
+  destino.searchParams.set('state', q.get('state'));
+  if (q.get('scopes')) destino.searchParams.set('scopes', q.get('scopes'));
+  history.replaceState(null, '', location.pathname);
+  location.replace(destino.toString());
+})();
+</script>
+</body>
+</html>
