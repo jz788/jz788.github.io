@@ -24,7 +24,13 @@
   var titulo = document.getElementById('titulo');
   var texto = document.getElementById('texto');
   if (redes.indexOf(rede) === -1) { titulo.textContent = 'Rede não reconhecida'; texto.textContent = 'Volte ao JZ Hub e tente conectar de novo.'; return; }
-  if (q.get('error')) { titulo.textContent = 'A conexão foi cancelada'; texto.textContent = 'Nenhuma conta foi conectada. Volte ao JZ Hub e tente de novo.'; return; }
+  if (q.get('error')) {
+    // Volta para Conexões dizendo o que houve, em vez de parar nesta página.
+    var negou = /denied|cancel/i.test(q.get('error') + ' ' + (q.get('error_reason') || ''));
+    var motivo = negou ? 'O login foi cancelado antes do fim. Tente de novo e, na tela com as contas, toque em Continuar.' : (q.get('error_description') || q.get('error_message') || q.get('error'));
+    location.replace('/app/?' + new URLSearchParams({ erro: String(motivo).slice(0, 300) }) + '#conexoes');
+    return;
+  }
   if (!q.get('code') || !q.get('state')) { titulo.textContent = 'Retorno incompleto'; texto.textContent = 'Volte ao JZ Hub e tente conectar de novo.'; return; }
   var api = '';
   try { api = (JSON.parse(localStorage.getItem('jzhub.v1')) || {}).api || ''; } catch (e) {}
