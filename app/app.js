@@ -234,13 +234,23 @@
   function close() { if (draft && draft.video && draft.video.xhr) { try { draft.video.xhr.abort(); } catch (e) {} } draft = null; layer.innerHTML = ''; }
   const xBtn = '<button class="xb" data-close aria-label="Fechar">' + ic('x') + '</button>';
   function newConn() { document.body.classList.remove('menu'); sheet(`${xBtn}<h2>Nova conexão</h2><div class="nl">${ORDER.map(k => `<button data-net="${k}">${tile(k, 38)}<b>${NETS[k].n}</b></button>`).join('')}</div>`, 'Nova conexão'); }
+  /* Instagram só abre em instagram.com. Sem a chave do login direto, explica o que falta em vez de mandar para o Facebook. */
+  function igSheet() {
+    const li = ['No Cloudflare, abra <b>jzhub-motor → Configurações → Variáveis</b> e adicione o secreto <b>IGD_APP_SECRET</b> com a chave do app do Instagram.', 'Em cada conta, abra <a href="https://www.instagram.com/accounts/manage_access/" target="_blank" rel="noopener">Apps e sites</a>, toque em <b>Convites do testador</b> e aceite o <b>test-IG</b>.'];
+    sheet(`<button class="xb bk" data-act="newconn" aria-label="Voltar">${ic('back')}</button>${xBtn}<div class="ns">${tile('instagram', 52)}<h2>Conectar Instagram</h2><p class="mut">O login direto no Instagram ainda está desligado. Faltam dois passos:</p><ul>${li.map((r, i) => `<li><b class="num">${i + 1}</b><span>${r}</span></li>`).join('')}</ul></div><div class="sf"><button data-act="newconn">Voltar</button><button class="go" data-act="igcheck">Já fiz, conectar</button></div>`, 'Conectar Instagram');
+  }
   function netSheet(k) {
-    const n = NETS[k], extra = k === 'instagram' && igMode !== 'direto' ? ['A próxima tela é da Meta (facebook.com). Confira a conta e toque em Continuar, o botão azul.'] : [];
+    if (k === 'instagram' && igMode !== 'direto') return igSheet();
+    const n = NETS[k], extra = k === 'instagram' ? ['Convite do <b>test-IG</b> aceito nesta conta (Instagram → Apps e sites → Convites do testador).'] : [];
     sheet(`<button class="xb bk" data-act="newconn" aria-label="Voltar">${ic('back')}</button>${xBtn}<div class="ns">${tile(k, 52)}<h2>Conectar ${n.n}</h2><p class="mut">Vincule sua conta do ${n.n} para publicar direto pelo JZ Hub.</p><ul>${n.req.concat(extra).map(r => `<li>${ic('check', 15)}<span>${r}</span></li>`).join('')}</ul></div><div class="sf"><button data-act="newconn">Voltar</button><button class="go" data-connect="${k}">Conectar ${n.n}</button></div>`, 'Conectar ' + n.n);
   }
   async function connect(net, btn) {
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="spin"></i> Abrindo...'; }
-    try { const r = await api('/auth/' + net + '/start', { method: 'POST' }); if (!r || !/^https:\/\//.test(r.url || '')) throw new Error('O motor não abriu o login.'); location.href = r.url; }
+    try {
+      const r = await api('/auth/' + net + '/start', { method: 'POST' }); if (!r || !/^https:\/\//.test(r.url || '')) throw new Error('O motor não abriu o login.');
+      if (net === 'instagram' && /(^|\.)facebook\.com$/.test(new URL(r.url).hostname)) return igSheet();
+      location.href = r.url;
+    }
     catch (e) { lastErr = e.message; close(); location.hash = '#conexoes'; render(); }
   }
   function accMenu(id) {
@@ -349,6 +359,7 @@
     menu: () => document.body.classList.toggle('menu'), user: () => { const m = $('#umenu'); m.hidden = !m.hidden; }, pvtoggle: () => $('.modal').classList.toggle('pvon'),
     login: async b => { b.disabled = true; loginErr = ''; try { const r = await (await fetch(S.api.replace(/\/$/, '') + '/login/start', { method: 'POST' })).json(); if (!r.url) throw new Error(r.erro || 'motor fora do ar'); location.href = r.url; } catch (e) { loginErr = 'Não foi possível abrir o login: ' + e.message; render(); } },
     logout: async () => { try { await api('/logout', { method: 'POST' }); } catch (e) {} S.apiKey = ''; S.accounts = []; S.metrics = {}; S.posts = S.posts.filter(p => p.status === 'rascunho'); S.thumbs = pickDraftThumbs(); thumbsLoaded = false; save(); render(); },
+    igcheck: async b => { const t = b.textContent; b.disabled = true; b.innerHTML = '<i class="spin"></i> Verificando...'; try { igMode = (await api('/health')).instagram || 'meta'; } catch (e) {} if (igMode === 'direto') return connect('instagram', b); b.disabled = false; b.textContent = t; toast('A chave ainda não apareceu. Se acabou de salvar, espere 20 segundos.'); },
     clearerr: () => { lastErr = ''; render(); }, next: () => { draft.step = 2; renderCreate(); }, prev: () => { draft.step = 1; renderCreate(); },
     savedraft: () => { if (draft.video && draft.video.xhr) return toast('Espere o vídeo terminar de subir'); finish('rascunho'); }, schedule: b => finish('programado', b),
     igadd: async b => { b.disabled = true; try { const r = await api('/instagram/add', { method: 'POST', body: JSON.stringify({ ids: $('#igids').value }) }); if (r.ok.length) { igPend = false; toast('Conectadas: ' + r.ok.join(', ')); } if (r.fail.length) lastErr = r.fail.join(' · '); } catch (e) { lastErr = e.message; } lastSig = ''; document.activeElement.blur(); sync(); },

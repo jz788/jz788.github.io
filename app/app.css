@@ -270,3 +270,4 @@ button:focus-visible,a:focus-visible,select:focus-visible,label.media:focus-with
 }
 @media (max-width:360px){.grid3{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.sheet,.spin{animation:none}}
+.ns li .num{color:#ff3b4a;min-width:15px}.ns li a{color:#ff3b4a;text-decoration:underline}
