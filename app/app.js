@@ -134,7 +134,7 @@
   const thumb = (p, w = 54) => { const t = S.thumbs[p.id]; return t && /^data:image\//.test(t) ? `<img class="th" style="width:${w}px;height:${Math.round(w * 1.2)}px" src="${esc(t)}" alt="">` : ''; };
 
   function renderLogin() {
-    view.innerHTML = `<div class="login rise"><div class="lg-logo">JZ<span>Hub</span><i></i></div><h1>Boas-vindas ao JZ Hub</h1><p class="mut">Entre com a sua conta do Google</p>${loginErr ? `<div class="warnbox">${esc(loginErr)}</div>` : ''}<button class="btn pri block" data-act="login">Continuar com Google</button><p class="small mut">Só a conta dona do JZ Hub consegue entrar.</p></div>`;
+    view.innerHTML = `<div class="login rise"><img src="/icone.png" width="64" height="64" alt="Ícone do JZ Hub" style="border-radius:15px;border:1px solid #3A3A3A;display:block"><div class="lg-logo">JZ<span>Hub</span><i></i></div><h1>Boas-vindas ao JZ Hub</h1><p class="mut">Entre com a sua conta do Google</p>${loginErr ? `<div class="warnbox">${esc(loginErr)}</div>` : ''}<button class="btn pri block" data-act="login">Continuar com Google</button><p class="small mut">Só a conta dona do JZ Hub consegue entrar.</p></div>`;
   }
 
   function mini(p) {
